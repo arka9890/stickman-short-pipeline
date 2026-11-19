@@ -50,6 +50,8 @@ node scripts/keyword_autocomplete.mjs "seed phrase 1" "seed phrase 2" ...
 
 ## Phase 2 — Script + VO
 - Hook-first (loop callback): before drafting vo.txt, send the USER a list of 3-5 hook options. Each option pairs (a) an opening hook line and (b) a closing line that calls back to that hook. Wait for approval, then write the full 6-segment script where seg1 carries the hook and the final segment closes with the matching callback.
+- Hook curiosity rule (mandatory, see SKILL.md hard rules): line 1 is the anomaly itself — a concrete, verifiable oddity whose cause is withheld, so the viewer's next thought is one word: "why?". No "In <year>, ...", "Did you know", or other warm-up openers. The last line restates the anomaly and leaves it unresolved.
+- Script budget: 40 s holds ~72-78 spoken words once LEAD/TAIL and the 2.5 s+ end card are counted. Measure the synthesized VO; if the total exceeds ~32.5 s, cut words first, then raise Kokoro `--speed` (max 1.12) and re-measure.
 - Script format `SegN::text` in `stills/vo.txt` (5–7 segments, each 5–8s).
 - Default VO engine: Kokoro-82M ONNX (kokoro-v1.0.onnx + voices-v1.0.bin); Piper fallback only.
    en_US-ryan-high.onnx) for English; Kokoro-82M ONNX (`kokoro-v1.0.onnx`
