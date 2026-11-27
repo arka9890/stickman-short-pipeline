@@ -2,7 +2,27 @@
 
 Six phases. Each has what we did, why, and the fixes that cost us time.
 
-## Phase 0 — Project layout
+## Phase 0 — Project layout + TODO.md
+FIRST file in the project folder is `TODO.md` — written before research, script, or
+stills. It is the run's single source of truth for "what is done / what is left".
+
+Rules:
+- Every pipeline step is a checkbox, in execution order.
+- Tick `- [x]` only after the artifact is verified on disk, and write the artifact
+  next to it: exact path, file count + size, or the measured number.
+- Never batch-tick at the end; tick as you go.
+- Show the checklist state (done / remaining) to the user at every gate and in every
+  progress report.
+- A step with no named artifact is not done — leave it unticked.
+
+Ready-made template (single source of truth, do not fork it):
+```
+cp <skill>/assets/TODO-template.md <project>/TODO.md
+```
+Then fill in the placeholders as you go. Tick with the artifact named, e.g.
+`- [x] Phase 2.5 stills 1-12 -> stills/still_01.jpg ... still_12.jpg (12 files, all >200 KB)`
+or `- [x] Phase 5 master -> out/<name>.mp4 (-14.2 LUFS, TP -1.3 dBFS)`.
+
 One project folder per video:
 ```
 first-paper/
@@ -17,11 +37,15 @@ first-paper/
   scripts/transcribe.mjs            # whisper caption transcription (--force)
   scripts/master-final.mjs          # two-pass loudnorm master
   out/first-paper.mp4               # final deliverable
+  TODO.md                           # checklist: every step + its artifact
 ```
 
-## Phase 1 — SEO keyword research (do FIRST, before script)
-Required: also verify US-audience demand with real data BEFORE hook options,
-and log provenance (numbers, not hunches):
+## Phase 1 — Ask the theme, then SEO keyword research
+Step 1 (mandatory, nothing else happens first): ASK THE USER the theme, e.g.
+"Tema apa yang mau dicari?" Record the answer verbatim in `TODO.md`. Never invent a
+theme, never start with a research dump, never pick the topic for them.
+Step 2: research titles relevant to THAT theme only. Verify US-audience demand with
+real data BEFORE Gate 1, and log provenance (numbers, not hunches):
 1. Wikipedia pageviews REST API, monthly, last 2-3 months, for the topic and
    its main figures/facts:
    `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/<Topic>/monthly/<YYYYMM01>/<YYYYMM01>`
@@ -63,10 +87,18 @@ node scripts/keyword_autocomplete.mjs "seed phrase 1" "seed phrase 2" ...
 - Voice generator: synth → trim leading/trailing silence → write WAV.
 - Normalize each VO segment to -16 LUFS before mixing.
 
-## Phase 2.5 - Stills (gflow-cli)
+## Phase 2.5 - Stills (gflow-cli, headless inside dbus)
 - Engine: gflow-cli text-to-image. `scripts/generate-stills.mjs` calls
   `gflow image t2i <prompt> --aspect 9:16` with `GFLOW_CLI_OUTPUT_DIR=public/assets`
   and writes a `_DONE` marker per shot id, so re-runs skip finished stills.
+- ALWAYS run it through a dbus session with the headless flag — bare `gflow` in proot
+  fails on `org.freedesktop.DBus.Error` / a11y service activation:
+```
+cd <projectDir> && GFLOW_CLI_HEADLESS=1 dbus-run-session -- \
+  node scripts/generate-stills.mjs <projectDir> 3
+```
+  (a small `run-still.sh` wrapper holding exactly those two lines is the reliable form;
+  log to a file and grep it, because dbus-daemon noise floods stdout)
 - Prompts live in `stills/prompts.mjs`: anchor style + era + cast + per-shot image
   + tail. One per-segment filter arg (`node scripts/generate-stills.mjs seg3`)
   generates a single segment's two scenes.
@@ -93,11 +125,32 @@ node scripts/keyword_autocomplete.mjs "seed phrase 1" "seed phrase 2" ...
   on 4 CPU threads), `--force` to overwrite. Never hand-write captions; the
   transcription is what guarantees sync.
 
-## Phase 4 — Render
+## Phase 4 — Render (dbus) + anti-boring edit
 May use Concat MCP transitions/effects library when needed (keep <=0.4s).
-`npx remotion render <CompId> out/video.mp4 --overwrite` (run in background,
-report ETA). ~3 min for a 50s/1518-frame 9:16 project. Confirm render success
+ALWAYS wrap Remotion in a dbus session — Chromium in proot needs a session bus:
+```
+cd <projectDir> && dbus-run-session -- npx remotion render <CompId> out/video.mp4 --overwrite
+```
+Same wrapper for every `remotion still` overlay/end-card/thumbnail check. Run in the
+background, report the ETA. ~3 min for a 40 s 9:16 project. Confirm render success
 before moving on; if the bundle fails, it errors in the first minute.
+
+### Anti-boring edit checklist (a slideshow is a failed edit)
+The video must stay interesting for the whole runtime, not just the hook:
+1. Motion on EVERY shot — slow push-in / pull-out / 3-6% pan (Ken Burns). No frame is
+   a frozen still, and no still may sit static for more than ~2.5 s.
+2. A new visual event at least every 1.5-2.5 s: cut, punch-in, whip, flash, shake,
+   overlay pop. If a 3 s window has zero events, add one before shipping.
+3. Hook zone (0-3 s) is the busiest: 2+ cuts, flash/impact landing on the first
+   caption, zoom punch on the anomaly word.
+4. Kinetic captions with gold per-word highlight; active word scales 1.0 -> 1.12;
+   a keyword overlay pops at each cut.
+5. SFX on every cut (whoosh/impact 2-4 frames early) so the ear is never stalled.
+6. One deliberate rhythm break mid-video (speed ramp, freeze+flash, or a 1-beat
+   silence right before the reveal) so the pacing is not a metronome.
+7. Colour/light shift between acts so the eye registers progression.
+Verify by scrubbing the timeline in 3 s windows (or reading a `fps=2` contact sheet)
+before the full render — fix the flat windows, don't ship them.
 
 ## Phase 5 — Master + verify (two-pass loudnorm)
 1. `node scripts/master-final.mjs` — pass 1 measures input, final pass applies

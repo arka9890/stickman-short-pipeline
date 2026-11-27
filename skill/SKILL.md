@@ -2,8 +2,11 @@
 name: stickman-short-pipeline
 description: >
   Full local pipeline for producing a vertical (9:16) stickman history Short:
-  SEO keyword research via Google/YouTube autocomplete (no API key needed),
-  script + VO with local TTS, Remotion render, two-pass loudness mastering
+  a live TODO.md checklist for every phase, theme-first research (ask the user
+  what theme to search, then SEO keywords via Google/YouTube autocomplete, no API
+  key needed), 3-5 title ideas at Gate 1, gflow stills + Remotion render both run
+  headless inside dbus-run-session, an anti-boring edit pass, script + VO with local
+  TTS, two-pass loudness mastering
   (-14 LUFS), spot-check QC frames, and upload-ready metadata for YouTube
   Shorts and TikTok. Use when the user asks to make, revise, or finish a
   short history/educational video, or asks for SEO titles/descriptions for
@@ -22,7 +25,19 @@ commands, pitfalls, and QC checklist before starting a production. Use
 `scripts/keyword_autocomplete.mjs` for the SEO phase.
 
 ## Hard rules
-- Hard rule — FOLLOW THE PIPELINE (NO SKIPPING): every run must execute the steps in order (topic research → Gate 1 idea pick → Gate 2 still approval → Gate 3 BGM pick → final render approval). Never freelance a substitute, shortcut, or skipped gate — not even "temporarily" (no placeholder BGM, no unapproved stills, no render without user approval). If a step fails or is unavailable, stop and tell the user what is needed; any deviation requires explicit user approval before work continues.
+- Hard rule — FOLLOW THE PIPELINE (NO SKIPPING): every run must execute the steps in order (Phase 0 TODO → ask the user's theme → topic research → Gate 1 title ideas (3-5) → Gate 2 still approval → Gate 3 BGM pick → final render approval). Never freelance a substitute, shortcut, or skipped gate — not even "temporarily" (no placeholder BGM, no unapproved stills, no render without user approval). If a step fails or is unavailable, stop and tell the user what is needed; any deviation requires explicit user approval before work continues.
+- Phase 0 — TODO LIST (mandatory): the FIRST file created in every project folder is
+  `TODO.md`, written before any research, script, or still. It lists every pipeline
+  step as an unchecked box, in order. Maintain it live: tick `- [x]` the moment a step
+  really finishes and write the concrete artifact beside it (exact file path, measured
+  number, or deliverable name) — e.g.
+  `- [x] Phase 2.5 stills 1-12 -> stills/still_01.jpg ... still_12.jpg (12 files, all >200 KB)`
+  or `- [x] Phase 5 master -> out/<name>.mp4 (-14.2 LUFS, TP -1.3 dBFS)`.
+  Rules: never tick a box you have not verified on disk; never batch-tick at the end;
+  show the current checklist state (done / remaining) to the user at every gate and
+  whenever you report progress, so the user can see what is finished and what is left.
+  A step with no named artifact is not done — leave it unticked. Copy the ready-made
+  template from `assets/TODO-template.md` in this skill folder into `<project>/TODO.md`.
 - Hook-first: before writing stills/vo.txt, send the USER 3-5 hook options. Each option pairs an opening hook line and a closing line that calls back to that hook (loop). Wait for approval, then write full script + VO.
 - Hook curiosity rule (mandatory): line 1 must state a concrete, verifiable anomaly and withhold its cause, so the viewer's next thought is one word: "why?". The last line restates that anomaly and never resolves it. Hooks that open with "In <year>, ...", "Did you know", "History is full of", or any general warm-up sentence are rejected before the user sees them — rewrite until line 1 carries the anomaly itself.
 - Script economy: 40 s at Kokoro pacing allows ~72-78 spoken words once LEAD/TAIL and the 2.5 s+ end card are counted. If the synthesized VO measures longer than ~32.5 s total, cut words first; only then raise `--speed` (max 1.12) and re-measure.
@@ -32,11 +47,17 @@ commands, pitfalls, and QC checklist before starting a production. Use
   enforced in `scripts/make-timeline.mjs`; if it overflows, cut script words —
   never compress the end card below 2.5 s.
 - Retention pacing (YouTube Studio data 2026): 0–1s = visual+title hook menonjol agar swipe berkurang; 5–15s = anti-dead-air, sambung poin utama tanpa jeda narasi panjang. Target VO ~90 kata maks (asumsi 130 wpm) untuk 40s, gap LEAD 0.3–0.4s / TAIL 0.5–0.7s.
-- Gate 1 (IDEA): before any production work, present a short list of content
-  ideas (topic, hook angle, why it fits the channel) and wait for the user to
-  pick one. Never pick the topic for them.
+- Phase 1 — ASK THE THEME FIRST (mandatory): a run starts by asking the user what
+  theme they want to search ("tema apa yang mau dicari?"). Never invent a theme,
+  never open with a research dump, and never pick the topic for them. Only after the
+  user answers do you research titles relevant to THAT theme.
+- Gate 1 (TITLE IDEAS): once the theme is given and researched, present 3-5 concrete
+  title ideas for that theme — each with the real hook line, the evidence numbers
+  behind it (pageviews / competitor view_count / autocomplete phrase), and why it
+  fits the channel — then wait for the user to pick one. Fewer than 3 or more than 5
+  options is a failed gate; do not proceed on your own favourite.
 - Gate 1 research add-on: verify US-audience demand with real data BEFORE sending
-  hook options. Minimum evidence, with numbers in the idea list: (a) Wikipedia
+  the title ideas. Minimum evidence, with numbers in the idea list: (a) Wikipedia
   pageviews REST API (`wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/<Topic>/monthly/...`)
   for the topic and its main cast/facts over the last 2-3 months; (b) existing
   competition via `yt-dlp --dump-json --skip-download "ytsearch8:<topic> dark history shorts"`
@@ -47,16 +68,44 @@ commands, pitfalls, and QC checklist before starting a production. Use
 - Default image style anchor (FROZEN — copy verbatim as `anchor:` in every project's `stills/prompts.mjs`): CHARACTER: simple stickman figures — thin black stick limbs, round head dot. EVERY character has visible hair (short dark curly, era-appropriate; laurel wreath allowed) and a distinct expressive cartoon face (eyebrows + clear mouth shape: smile, worry, surprise, frown — no blank stares). CLOTHING: medium-detail period-appropriate clothing matched to the video's era/topic (e.g. Roman toga/tunic with a few soft draped folds, sandals, cloth belt for Pompeii), clean solid silhouette, no costume changes between shots. STYLE: warm moody candlelight illustration, colorful (not grayscale), chiaroscuro lighting with warm golden oil-lamp/candle glow against dark moody backgrounds, painterly shading, soft shadows. Proportions: stickman (~7 heads tall). Always append the NEGATIVES: no bald characters, no blank expressions, no photorealistic faces, no 3D CGI, no extra limbs, no fused/duplicate heads, no fingers or finger separations, no white gloves/hands (black hands only), no floaty heads, no background gap between head and neckline, no heavy fabric texture, no extra characters.
 HAIR RULE (mandatory): every cast card MUST explicitly describe hairstyle + color (e.g. "short cropped dark hair and trimmed dark beard"). Omit hair only for genuinely bald characters. If a generated still looks bald but the cast card specifies hair, regenerate with an explicit "clearly visible [hairstyle] per cast card, no baldness" reminder. Never accept botak as a default.
 DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + costume/silhouette). Give each character a different hair descriptor (style + color). If roles/costumes are similar, differentiate via helm/crest/cloak color/silhouette; never accept two cast cards whose only difference is pose. Regenerate if gflow collapses distinct characters into identical ones.
-- Stills engine: gflow-cli. Every still is generated with gflow-cli text-to-image
-  (`gflow image t2i <prompt> --aspect 9:16`, driven by `scripts/generate-stills.mjs`
-  via `GFLOW_CLI_OUTPUT_DIR`). Verify `gflow --version` is on PATH before Gate 2;
-  if missing, stop and tell the user — never silently fall back to another generator.
+- Stills engine: gflow-cli, ALWAYS inside a dbus session and headless. Every still is
+  generated with gflow-cli text-to-image (`gflow image t2i <prompt> --aspect 9:16`,
+  driven by `scripts/generate-stills.mjs` via `GFLOW_CLI_OUTPUT_DIR`). Canonical
+  invocation (headless Chromium inside proot needs a session bus; a bare `gflow` call
+  fails on `org.freedesktop.DBus.Error` / a11y service activation):
+  ```
+  cd <projectDir> && GFLOW_CLI_HEADLESS=1 dbus-run-session -- node scripts/generate-stills.mjs <projectDir> <still#>
+  ```
+  Never call `gflow` bare in proot, and never run it with a GUI/headed browser.
+  Verify `gflow --version` is on PATH and `dbus-run-session` exists before Gate 2;
+  if either is missing, stop and tell the user — never silently fall back to another
+  generator.
 - Gate 2 (IMAGES): after generating each still, show it to the user one by one
   with a one-line note of what it should depict; regenerate any the user
   rejects before moving on. After three consecutive approvals, you may continue
   producing the remaining stills without per-image approval, applying the same
   A5 QA checklist yourself. Do not batch-approve all 12 at once before the
   third approval.
+- Render engine: Remotion, ALWAYS wrapped in a dbus session:
+  `dbus-run-session -- npx remotion render <CompId> out/<name>.mp4 --overwrite`
+  (and the same wrapper for every `remotion still` overlay/thumbnail check). Chromium
+  in proot needs a session bus; a bare `npx remotion render` can die on DBus/a11y
+  activation. Run it in the background, report the ETA, and confirm success.
+- Anti-boring edit (mandatory for every cut — the video must never feel like a slideshow):
+  (a) motion on EVERY shot: slow push-in / pull-out / 3-6% pan (Ken Burns) so no frame
+      is a frozen still, and no single still may sit static for more than ~2.5 s;
+  (b) a new visual event at least every 1.5-2.5 s: cut, punch-in, whip, flash, shake,
+      or overlay pop — never a dead stretch;
+  (c) the hook zone (0-3 s) is the busiest edit: 2+ cuts, flash/impact landing on the
+      first caption, zoom punch on the anomaly word;
+  (d) kinetic captions with gold per-word highlight; the active word scales 1.0 -> 1.12
+      and a keyword overlay pops at each cut;
+  (e) an SFX on every cut (whoosh/impact 2-4 frames early) so the ear is never stalled;
+  (f) one deliberate rhythm break mid-video (speed ramp, freeze+flash, or a 1-beat
+      silence right before the reveal) so the pacing is not a metronome;
+  (g) a colour/light shift between acts so the eye registers progression.
+  Before rendering, scrub the timeline in 3 s windows: if any window has zero new
+  visual events, add motion/overlay/SFX there instead of shipping it.
 - Always get explicit user approval before launching a new full render.
 - Never use paid generation APIs unless the user approves; prefer local tools.
 - Deliver measured values (LUFS measured AFTER AAC encode), not intentions.
@@ -138,7 +187,7 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 - Check the contact sheet for off-topic frames too: a still can look fine but depict the wrong moment (e.g. a lab bench instead of the dating instrument) and still pass a pure blank-frame check.
 
 ## Thumbnail (mandatory deliverable alongside the video)
-- Shorts thumbnails are vertical: generate with `gflow image t2i "<prompt>" --aspect 9:16` (never 16:9), and finish at 1080×1920.
+- Shorts thumbnails are vertical: generate with `GFLOW_CLI_HEADLESS=1 dbus-run-session -- gflow image t2i "<prompt>" --aspect 9:16` (never 16:9, never bare `gflow` in proot), and finish at 1080×1920.
 - Produce 3 distinct angle variants (e.g. wide blast, lone witness, graphic top-down), attach all 3, and let the user pick the artwork before adding text.
 - Write the headline with ffmpeg `drawtext` (Arial Black, thick black border, drop shadow) — the image model cannot render clean type. Render 2–3 wording variants on the chosen artwork and let the user pick the wording.
 - Fit the headline to the frame before rendering: measure the real font width (PIL `ImageFont.getbbox`) and shrink the size until the longest line fits inside ~900 px of the 1080 px width, with `scripts/add-thumb-text-fit.mjs`. A fixed font size pushes long words off both sides of the frame.
@@ -146,12 +195,16 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 - If gflow times out or fails on a thumbnail variant, keep going with the artwork that succeeded and offer 2 artworks x 2 wordings instead of blocking the deliverable.
 - Keep the upper third of the artwork dark and empty so the headline has room, and check the rendered thumbnail visually before delivering.
 - Deliver as `<project>/thumbnails/<topic>_thumbnail.jpg` next to the final MP4.
-- gflow writes thumbnails into `<out>/images/<date>/<uuid>_1.jpg`, not as `thumb_a.jpg`. Rename or copy them to `thumb_a/b/c.jpg` before adding text, otherwise the text script has no input file.
+- gflow writes thumbnails into `<out>/images/<date>/<uuid>_1.jpg`, not as `thumb_a.jpg`.
+- `gflow image t2i --aspect 9:16` returns 768×1376 (verified, gflow 0.106.0), not
+  1080×1920: upscale to 1080×1920 when finishing the thumbnail, and let the Remotion
+  composition scale stills to frame size (do not assume native 1080×1920 stills). Rename or copy them to `thumb_a/b/c.jpg` before adding text, otherwise the text script has no input file.
 - Writing a WAV by hand (RIFF header assembled from `numpy` byte strings) produces a file the Remotion bundler rejects with `no 'data' tag found` and the render dies at frame 1. Always write audio with Python's `wave` module, and probe the result (`ffprobe -show_entries format=duration`) before rendering.
 
 ## Machine defaults
 - Default VO: Kokoro-82M ONNX (kokoro-v1.0.onnx + voices-v1.0.bin, voice am_michael).
-- Default stills: gflow-cli (`gflow image t2i`, 9:16) via `scripts/generate-stills.mjs`; 12 stills = 6 segments x 2 scenes.
+- Default stills: gflow-cli (`gflow image t2i`, 9:16) via `scripts/generate-stills.mjs`, always `GFLOW_CLI_HEADLESS=1 dbus-run-session --`; 12 stills = 6 segments x 2 scenes.
+- Default render: `dbus-run-session -- npx remotion render ...` (never bare), ~3 min for a 40 s 9:16 project.
 - Default BGM: generate a new topic-fit bed (never reuse old). BGM approval gate:
   3 sample beds themed to the story topic/mood must be attached for the user to
   pick; final render only after explicit approval. Full-length version: exact video
@@ -159,4 +212,4 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 - Hook policy: curiosity prompt + fast transitions (<=0.4s), no arbitrary red overlay.
 - Hook SFX: new startle stinger at frame 0 + riser into the first mid-hook cut.
 - Overlay sizing: auto-shrink by string length; check with `remotion still` first.
-- Editing: prefer Concat MCP transitions/effects library.
+- Editing: prefer Concat MCP transitions/effects library; motion on every shot, a visual event every 1.5-2.5 s, no frozen still >2.5 s, one rhythm break mid-video.
