@@ -6,6 +6,16 @@ Six phases. Each has what we did, why, and the fixes that cost us time.
 FIRST file in the project folder is `TODO.md` — written before research, script, or
 stills. It is the run's single source of truth for "what is done / what is left".
 
+> SETUP — REUSE THE OS TOOLS, NEVER INSTALL INTO THE WORKSPACE. All tools (remotion
+> global at /usr/bin/remotion, gflow, ffmpeg/ffprobe, node, python3, Xvfb, yt-dlp)
+> already exist on the OS — verify with `which` once during setup, then call each
+> directly. NEVER run `npm install`, `npx <pkg>`, `pip install`, or `apt install` in
+> the workspace. Call Remotion as `remotion` DIRECTLY, never `npx remotion` (`npx`
+> re-downloads it into the project's `node_modules`). If a tool is missing, STOP and
+> tell the user — do not silently install it into the workspace.
+
+Rules:
+
 Rules:
 - Every pipeline step is a checkbox, in execution order.
 - Tick `- [x]` only after the artifact is verified on disk, and write the artifact
@@ -87,18 +97,18 @@ node scripts/keyword_autocomplete.mjs "seed phrase 1" "seed phrase 2" ...
 - Voice generator: synth → trim leading/trailing silence → write WAV.
 - Normalize each VO segment to -16 LUFS before mixing.
 
-## Phase 2.5 - Stills (gflow-cli, headless inside dbus)
+## Phase 2.5 - Stills (gflow-cli, headless inside VNC)
 - Engine: gflow-cli text-to-image. `scripts/generate-stills.mjs` calls
   `gflow image t2i <prompt> --aspect 9:16` with `GFLOW_CLI_OUTPUT_DIR=public/assets`
   and writes a `_DONE` marker per shot id, so re-runs skip finished stills.
-- ALWAYS run it through a dbus session with the headless flag — bare `gflow` in proot
-  fails on `org.freedesktop.DBus.Error` / a11y service activation:
+- ALWAYS run it with VNC display — bare `gflow` in proot
+  fails without proper display setup:
 ```
-cd <projectDir> && GFLOW_CLI_HEADLESS=1 dbus-run-session -- \
+cd <projectDir> && GFLOW_CLI_HEADLESS=1 DISPLAY=:100 \
   node scripts/generate-stills.mjs <projectDir> 3
 ```
   (a small `run-still.sh` wrapper holding exactly those two lines is the reliable form;
-  log to a file and grep it, because dbus-daemon noise floods stdout)
+  log to a file and grep it)
 - Prompts live in `stills/prompts.mjs`: anchor style + era + cast + per-shot image
   + tail. One per-segment filter arg (`node scripts/generate-stills.mjs seg3`)
   generates a single segment's two scenes.
@@ -125,11 +135,11 @@ cd <projectDir> && GFLOW_CLI_HEADLESS=1 dbus-run-session -- \
   on 4 CPU threads), `--force` to overwrite. Never hand-write captions; the
   transcription is what guarantees sync.
 
-## Phase 4 — Render (dbus) + anti-boring edit
+## Phase 4 — Render (VNC) + anti-boring edit
 May use Concat MCP transitions/effects library when needed (keep <=0.4s).
-ALWAYS wrap Remotion in a dbus session — Chromium in proot needs a session bus:
+ALWAYS run Remotion with VNC display — Chromium in proot needs a display:
 ```
-cd <projectDir> && dbus-run-session -- npx remotion render <CompId> out/video.mp4 --overwrite
+cd <projectDir> && DISPLAY=:100 remotion render <CompId> out/video.mp4 --overwrite
 ```
 Same wrapper for every `remotion still` overlay/end-card/thumbnail check. Run in the
 background, report the ETA. ~3 min for a 40 s 9:16 project. Confirm render success

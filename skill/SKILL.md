@@ -5,7 +5,7 @@ description: >
   a live TODO.md checklist for every phase, theme-first research (ask the user
   what theme to search, then SEO keywords via Google/YouTube autocomplete, no API
   key needed), 3-5 title ideas at Gate 1, gflow stills + Remotion render both run
-  headless inside dbus-run-session, an anti-boring edit pass, script + VO with local
+  headless inside VNC (Xvfb), an anti-boring edit pass, script + VO with local
   TTS, two-pass loudness mastering
   (-14 LUFS), spot-check QC frames, and upload-ready metadata for YouTube
   Shorts and TikTok. Use when the user asks to make, revise, or finish a
@@ -24,7 +24,59 @@ assets. Read `references/pipeline-playbook.md` for the full step-by-step
 commands, pitfalls, and QC checklist before starting a production. Use
 `scripts/keyword_autocomplete.mjs` for the SEO phase.
 
+## Workspace structure & setup — reuse OS tools, NEVER install into the workspace
+One project folder per video, created under the user's workspace root (e.g. `~/storage/`).
+Create it ONCE during Phase 0 and reuse it for the whole run. Do NOT run any package
+installer (`npm install`, `npx <pkg>`, `pip install`, `apt install`) — every tool this
+pipeline needs already exists on the OS, and the workspace must stay a pure data/asset
+folder, not a re-installation target.
+
+### Tools that already exist on the OS (verify once, then reuse — never reinstall)
+Run `which <tool>` (and `--version`) at setup, then call each tool DIRECTLY:
+- `remotion` — global CLI at `/usr/bin/remotion` (v4.0.539). Call it as `remotion` DIRECTLY,
+  NEVER `npx remotion`: `npx` re-downloads the package into the workspace's `node_modules`
+  and is both unnecessary (the global copy is already on PATH) and forbidden here.
+- `gflow` — `~/.local/bin/gflow` (0.108.0), headless inside VNC
+  (`GFLOW_CLI_HEADLESS=1 DISPLAY=:100`).
+- `ffmpeg` / `ffprobe` — `/usr/bin/ffmpeg`, `/usr/bin/ffprobe`.
+- `node` / `npm` / `npx` (v20.20.2) — `node` runs the pipeline scripts; `npm`/`npx` are used
+  only to RUN already-installed global CLIs, never to fetch or install packages.
+- `python3` (3.12.x) — runs TTS, BGM, and WAV writers.
+- `Xvfb` at `/usr/bin/Xvfb` — the VNC display server; must be running on `:100`
+  (`DISPLAY=:100` set).
+- `yt-dlp` at `/usr/local/bin/yt-dlp` — research.
+If `which <tool>` fails, STOP and tell the user the tool is missing — never silently install
+it into the workspace and never fall back to a different generator without approval.
+
+### Project layout (create with `mkdir -p`, copy scripts from the skill folder)
+```
+<workspace>/<topic>/
+  TODO.md                        # FIRST file, copied from <skill>/assets/TODO-template.md
+  src/FirstPaper.tsx             # per-scene formula composition
+  src/Root.tsx                   # Composition (durationInFrames MUST be an integer)
+  src/timeline.json              # built by scripts/make-timeline.mjs
+  src/captions/captions_segN.json
+  public/audio/vo_segN.wav       # normalized VO per segment
+  public/assets/                 # gflow stills land here (GFLOW_CLI_OUTPUT_DIR)
+  stills/vo.txt                  # SegN::text script
+  stills/prompts.mjs             # anchor + era + cast + per-shot prompts
+  scripts/                       # COPIED from <skill>/scripts — plain source files, not packages
+  thumbnails/                    # <topic>_thumbnail.jpg
+  out/<topic>.mp4                # final deliverable
+```
+
+### Setup steps (Phase 0, in order)
+1. `mkdir -p <workspace>/<topic>/{src,src/captions,public/audio,public/assets,stills,scripts,thumbnails,out}`
+2. `cp <skill>/assets/TODO-template.md <workspace>/<topic>/TODO.md`
+3. `cp <skill>/scripts/*.mjs <skill>/scripts/*.py <workspace>/<topic>/scripts/` — copy the pipeline
+   scripts into the project; they are plain Node/Python source files, so copying is enough.
+4. Verify the OS tools: `which remotion gflow ffmpeg ffprobe node python3 Xvfb yt-dlp`; confirm
+   Xvfb runs on `:100` (`ps aux | grep Xvfb`) and `DISPLAY=:100` is set.
+5. Only then start Phase 1 (ask the theme). Never `npm install` or `npx` a package in the
+   workspace; if a script needs a dependency that is not already on the OS, stop and tell the user.
+
 ## Hard rules
+
 - Hard rule — FOLLOW THE PIPELINE (NO SKIPPING): every run must execute the steps in order (Phase 0 TODO → ask the user's theme → topic research → Gate 1 title ideas (3-5) → Gate 2 still approval → Gate 3 BGM pick → final render approval). Never freelance a substitute, shortcut, or skipped gate — not even "temporarily" (no placeholder BGM, no unapproved stills, no render without user approval). If a step fails or is unavailable, stop and tell the user what is needed; any deviation requires explicit user approval before work continues.
 - Phase 0 — TODO LIST (mandatory): the FIRST file created in every project folder is
   `TODO.md`, written before any research, script, or still. It lists every pipeline
@@ -71,13 +123,14 @@ DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + co
 - Stills engine: gflow-cli, ALWAYS inside a dbus session and headless. Every still is
   generated with gflow-cli text-to-image (`gflow image t2i <prompt> --aspect 9:16`,
   driven by `scripts/generate-stills.mjs` via `GFLOW_CLI_OUTPUT_DIR`). Canonical
-  invocation (headless Chromium inside proot needs a session bus; a bare `gflow` call
-  fails on `org.freedesktop.DBus.Error` / a11y service activation):
+  invocation (gflow runs headless by default in VNC; no DBus needed — bare `gflow` in proot
+  without VNC fails on `org.freedesktop.DBus.Error` / a11y service activation):
   ```
-  cd <projectDir> && GFLOW_CLI_HEADLESS=1 dbus-run-session -- node scripts/generate-stills.mjs <projectDir> <still#>
+  cd <projectDir> && GFLOW_CLI_HEADLESS=1 node scripts/generate-stills.mjs <projectDir> <still#>
   ```
-  Never call `gflow` bare in proot, and never run it with a GUI/headed browser.
-  Verify `gflow --version` is on PATH and `dbus-run-session` exists before Gate 2;
+  Prerequisites: Xvfb must be running on `:100` and `DISPLAY=:100` must be set. Never run gflow
+  with `--browser-visibility headed` in proot (X server issues); headless is the proven path.
+  Verify `gflow --version` is on PATH and Xvfb is running on `:100` (`ps aux | grep Xvfb`) before Gate 2;
   if either is missing, stop and tell the user — never silently fall back to another
   generator.
 - Gate 2 (IMAGES): after generating each still, show it to the user one by one
@@ -86,11 +139,11 @@ DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + co
   producing the remaining stills without per-image approval, applying the same
   A5 QA checklist yourself. Do not batch-approve all 12 at once before the
   third approval.
-- Render engine: Remotion, ALWAYS wrapped in a dbus session:
-  `dbus-run-session -- npx remotion render <CompId> out/<name>.mp4 --overwrite`
-  (and the same wrapper for every `remotion still` overlay/thumbnail check). Chromium
-  in proot needs a session bus; a bare `npx remotion render` can die on DBus/a11y
-  activation. Run it in the background, report the ETA, and confirm success.
+- Render engine: Remotion, run with `DISPLAY=:100` (VNC display):
+  `DISPLAY=:100 remotion render <CompId> out/<name>.mp4 --overwrite`
+  (and the same `DISPLAY=:100` prefix for every `remotion still` overlay/thumbnail check).
+  Remotion uses headless Chromium internally; it does NOT need a DBus session. Run it in the
+  background, report the ETA, and confirm success.
 - Anti-boring edit (mandatory for every cut — the video must never feel like a slideshow):
   (a) motion on EVERY shot: slow push-in / pull-out / 3-6% pan (Ken Burns) so no frame
       is a frozen still, and no single still may sit static for more than ~2.5 s;
@@ -187,7 +240,7 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 - Check the contact sheet for off-topic frames too: a still can look fine but depict the wrong moment (e.g. a lab bench instead of the dating instrument) and still pass a pure blank-frame check.
 
 ## Thumbnail (mandatory deliverable alongside the video)
-- Shorts thumbnails are vertical: generate with `GFLOW_CLI_HEADLESS=1 dbus-run-session -- gflow image t2i "<prompt>" --aspect 9:16` (never 16:9, never bare `gflow` in proot), and finish at 1080×1920.
+- Shorts thumbnails are vertical: generate with `GFLOW_CLI_HEADLESS=1 DISPLAY=:100 gflow image t2i "<prompt>" --aspect 9:16` (never 16:9, never bare `gflow` without VNC in proot), and finish at 1080×1920.
 - Produce 3 distinct angle variants (e.g. wide blast, lone witness, graphic top-down), attach all 3, and let the user pick the artwork before adding text.
 - Write the headline with ffmpeg `drawtext` (Arial Black, thick black border, drop shadow) — the image model cannot render clean type. Render 2–3 wording variants on the chosen artwork and let the user pick the wording.
 - Fit the headline to the frame before rendering: measure the real font width (PIL `ImageFont.getbbox`) and shrink the size until the longest line fits inside ~900 px of the 1080 px width, with `scripts/add-thumb-text-fit.mjs`. A fixed font size pushes long words off both sides of the frame.
@@ -203,8 +256,8 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 
 ## Machine defaults
 - Default VO: Kokoro-82M ONNX (kokoro-v1.0.onnx + voices-v1.0.bin, voice am_michael).
-- Default stills: gflow-cli (`gflow image t2i`, 9:16) via `scripts/generate-stills.mjs`, always `GFLOW_CLI_HEADLESS=1 dbus-run-session --`; 12 stills = 6 segments x 2 scenes.
-- Default render: `dbus-run-session -- npx remotion render ...` (never bare), ~3 min for a 40 s 9:16 project.
+- Default stills: gflow-cli (`gflow image t2i`, 9:16) via `scripts/generate-stills.mjs`, always `GFLOW_CLI_HEADLESS=1 DISPLAY=:100` (no DBus); 12 stills = 6 segments x 2 scenes.
+- Default render: `DISPLAY=:100 remotion render ...` (never bare, always with VNC display), ~3 min for a 40 s 9:16 project.
 - Default BGM: generate a new topic-fit bed (never reuse old). BGM approval gate:
   3 sample beds themed to the story topic/mood must be attached for the user to
   pick; final render only after explicit approval. Full-length version: exact video
