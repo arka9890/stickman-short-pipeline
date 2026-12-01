@@ -6,13 +6,13 @@ Six phases. Each has what we did, why, and the fixes that cost us time.
 FIRST file in the project folder is `TODO.md` — written before research, script, or
 stills. It is the run's single source of truth for "what is done / what is left".
 
-> SETUP — REUSE THE OS TOOLS, NEVER INSTALL INTO THE WORKSPACE. All tools (remotion
-> global at /usr/bin/remotion, gflow, ffmpeg/ffprobe, node, python3, Xvfb, yt-dlp)
-> already exist on the OS — verify with `which` once during setup, then call each
-> directly. NEVER run `npm install`, `npx <pkg>`, `pip install`, or `apt install` in
-> the workspace. Call Remotion as `remotion` DIRECTLY, never `npx remotion` (`npx`
-> re-downloads it into the project's `node_modules`). If a tool is missing, STOP and
-> tell the user — do not silently install it into the workspace.
+> SETUP — REUSE THE OS TOOLS, NEVER INSTALL INTO THE WORKSPACE. All tools (concat
+> global at /usr/local/bin/concat v0.2.13, gflow, ffmpeg/ffprobe, node, python3,
+> Xvfb, yt-dlp) already exist on the OS — verify with `which` once during setup,
+> then call each directly. NEVER run `npm install`, `npx <pkg>`, `pip install`, or
+> `apt install` in the workspace. Call Concat as `concat` DIRECTLY, never `npx
+> concat` (`npx` re-downloads it into the project's `node_modules`). If a tool is
+> missing, STOP and tell the user — do not silently install it into the workspace.
 
 Rules:
 
@@ -129,21 +129,24 @@ cd <projectDir> && GFLOW_CLI_HEADLESS=1 DISPLAY=:100 \
 - Place the end-card overlay relative to the scene end
   (`visualFrom + visualDur - endCardFrames`), not a hardcoded delay, so a
   shorter timeline can't clip it.
-- `durationInFrames = Math.round(timeline.durationSec * fps)` in Root.tsx —
-  Remotion throws if it's a float (we hit a 1517.58999 crash).
+- The Concat timeline runs at an integer frame count: `fps` and `durationSec` in
+  `src/timeline.json` must land on whole frames (we hit a 1517.58999 crash before).
+  Keep `durationSec * fps` an integer, and verify with `ffprobe -count_frames`.
 - Captions: transcribe the actual VO with whisper (medium.en, ~1 min/segment
   on 4 CPU threads), `--force` to overwrite. Never hand-write captions; the
   transcription is what guarantees sync.
 
-## Phase 4 — Render (VNC) + anti-boring edit
-May use Concat MCP transitions/effects library when needed (keep <=0.4s).
-ALWAYS run Remotion with VNC display — Chromium in proot needs a display:
+## Phase 4 — Render + anti-boring edit (Concat MCP)
+The render+edit engine is `scripts/render-concat.mjs`, which drives the Concat MCP
+server (`concat --mcp headless`) to build the whole edit from `src/timeline.json`:
+stills + Ken Burns, kinetic captions, SFX, VO, BGM duck, transitions, rhythm break.
+Transitions/effects come from the Concat MCP library (keep <=0.4s). No VNC display
+needed — Concat headless draws on llvmpipe:
 ```
-cd <projectDir> && DISPLAY=:100 remotion render <CompId> out/video.mp4 --overwrite
+cd <projectDir> && node scripts/render-concat.mjs . out/video.mp4
 ```
-Same wrapper for every `remotion still` overlay/end-card/thumbnail check. Run in the
-background, report the ETA. ~3 min for a 40 s 9:16 project. Confirm render success
-before moving on; if the bundle fails, it errors in the first minute.
+Run in the background, report the ETA. ~1 min for a 40 s 9:16 project. Confirm
+render success before moving on; if the build fails, it errors in the first minute.
 
 ### Anti-boring edit checklist (a slideshow is a failed edit)
 The video must stay interesting for the whole runtime, not just the hook:

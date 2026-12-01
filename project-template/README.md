@@ -2,13 +2,15 @@
 
 Start a new video:
 
-```powershell
-Copy-Item -Recurse <repo>\project-template <my-video>
+```bash
+cp -r <repo>/project-template <my-video>
 cd <my-video>
-New-Item -ItemType Junction -Path kokoro -Target $env:USERPROFILE\kokoro-models
-node scripts\install-whisper.mjs   # or copy whisper.cpp\ from project-template
-npm install
+node scripts/make-timeline.mjs   # builds src/timeline.json
 ```
+
+The render+edit engine is **Concat MCP**, driven by `scripts/render-concat.mjs`.
+There is no `npm install` and no React/Remotion project — the whole edit is built
+from `src/timeline.json` and exported directly. See `skill/SKILL.md` Phase 4.
 
 ## Pipeline order (matches skill/SKILL.md)
 
@@ -21,9 +23,10 @@ npm install
 | 5. Timeline | `node scripts\make-timeline.mjs` | `src/timeline.json` |
 | 6. Still images | per Gate 2, one-by-one approval | `public/assets/` |
 | 7. SFX / BGM | `node scripts\make-sfx.mjs`, `python scripts\bgm_final.py` (3 samples → Gate 3) | `public/audio/` |
-| 8. Render | `npx remotion render Scene out\my-video.mp4 --overwrite` | video |
+| 8. Render + edit | `node scripts/render-concat.mjs <my-video> my-video.mp4` | video (Concat MCP, headless) |
 | 9. Master + verify | `node scripts\master-final.mjs` then `ffmpeg -i out\my-video.mp4 -af ebur128=peak=true -f null NUL` | −14 LUFS ± 0.5, TP ≤ −1.0 |
 | 10. QC | read still frames (hook, transitions, end card) | attach final |
 
-Adjust `src/Root.tsx` + composition to the video (use fall-of-rome-style per-scene
-components or the starter `src/Scene.tsx`).
+The edit (Ken Burns, kinetic captions, SFX, transitions, rhythm break) is applied by
+`scripts/render-concat.mjs` inside Concat — no `src/Root.tsx`/`src/Scene.tsx` adjustment is
+needed. To change pacing, edit `src/timeline.json` and re-render.

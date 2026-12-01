@@ -1,8 +1,7 @@
 # Stickman Short Pipeline — one-shot dependency installer (Windows).
 # Installs and verifies everything the skill needs:
-#   Node.js + npm, Python, ffmpeg (winget mirrors), Remotion deps,
-#   whisper.cpp via @remotion/install-whisper-cpp (medium.en),
-#   Kokoro-82M ONNX TTS model + voices, yt-dlp.
+#   Node.js + npm, Python, ffmpeg (winget mirrors), Concat (render+edit engine),
+#   whisper.cpp (medium.en), Kokoro-82M ONNX TTS model + voices, yt-dlp.
 # Usage (from the repo root):
 #   powershell -ExecutionPolicy Bypass -File install\install.ps1
 # Then per video: copy project-template\ to your video folder and work there.

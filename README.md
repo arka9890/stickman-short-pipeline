@@ -18,7 +18,7 @@ skill/                 the agent skill (copy this folder into your agent's
   SKILL.md               skills directory, e.g. .claude/skills/ or .agents/skills/)
   references/            pipeline playbook + US topic bank
   scripts/               keyword research helpers
-project-template/      copy this folder per video — Remotion setup + all
+project-template/      copy this folder per video — Concat MCP render+edit setup + all
                        pipeline scripts (VO, timeline, captions, BGM, QC,
                        mastering)
 install/
@@ -37,25 +37,24 @@ The installer checks and installs:
 
 | Tool | Used for | Source |
 |---|---|---|
-| Node.js + npm | Remotion render, pipeline scripts | winget |
+| Node.js + npm | pipeline scripts | winget |
 | Python 3.12 | Kokoro TTS, BGM/SFX synths | winget |
 | kokoro-onnx, onnxruntime, numpy, soundfile | VO synthesis | pip |
 | Kokoro-82M model + voices (~350 MB) | cached in `%USERPROFILE%\kokoro-models` | GitHub release |
 | ffmpeg | trim/mix/master/loudness measure | winget |
 | yt-dlp | competitor research (`ytsearch8:`) | winget |
-| whisper.cpp + medium.en model | guaranteed-sync captions | @remotion/install-whisper-cpp |
+| whisper.cpp + medium.en model | guaranteed-sync captions | GitHub release |
 | uv (astral) | installs/updates gflow-cli tool | winget (astral-sh.uv) |
 | gflow-cli (>= 0.92) | still image generation (12 stil per video, `gflow image t2i` 9:16) | uv (`uv tool install gflow-cli`) |
-| Remotion deps | `project-template/` npm install | npm |
+| concat | Concat MCP render+edit engine (headless) | cargo / release binary |
 
 **macOS/Linux:** same components, install with brew/apt instead; the project
 scripts are plain Node/Python and work cross-platform.
 
 ## Per-video workflow
 
-1. `Copy-Item -Recurse project-template my-video` (or `node scripts\install-whisper.mjs` in the new folder to bundle whisper.cpp)
-2. `New-Item -ItemType Junction -Path my-video\kokoro -Target $env:USERPROFILE\kokoro-models`
-3. Follow `skill/SKILL.md` — it is written FOR the agent and has mandatory
+1. `cp -r project-template my-video` (plain files; no npm install)
+2. Follow `skill/SKILL.md` — it is written FOR the agent and has mandatory
    user-approval gates:
 
 - **Gate 1 (IDEA):** idea list must include REAL US-audience research numbers
@@ -70,5 +69,5 @@ scripts are plain Node/Python and work cross-platform.
 ## License
 
 MIT. Third-party models keep their own licenses (Kokoro-82M/Apache-2.0,
-whisper.cpp/MIT, Remotion community — check each) — the pipeline only
+whisper.cpp/MIT, Concat community — check each) — the pipeline only
 orchestrates them locally.

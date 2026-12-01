@@ -6,7 +6,7 @@ Never batch-tick at the end. Show this state to the user at every gate.
 
 ## Phase 0 — Setup
 - [ ] `TODO.md` created (this file)
-- [ ] Project folder + Remotion scaffold (`src/`, `public/`, `scripts/`, `out/`)
+- [ ] Project folder + Concat MCP scaffold (`src/`, `public/`, `scripts/`, `out/`)
 
 ## Phase 1 — Theme from USER + research (never invent a theme)
 - [ ] Theme asked and confirmed by user: "<theme>"
@@ -26,7 +26,7 @@ Never batch-tick at the end. Show this state to the user at every gate.
 - [ ] `stills/prompts.mjs` with the frozen anchor -> <path>
 - [ ] Preflight: `gflow --version` OK + `dbus-run-session` present
 - [ ] Gate 2: stills 1-3 approved one by one by the user
-- [ ] Remaining stills generated via `GFLOW_CLI_HEADLESS=1 dbus-run-session --` -> `stills/still_01..12.jpg` (all >200 KB)
+- [ ] Remaining stills generated via `GFLOW_CLI_HEADLESS=1 DISPLAY=:100 gflow image t2i ...` -> `stills/still_01..12.jpg` (all >200 KB)
 - [ ] Every still referenced by the timeline exists on disk
 
 ## Phase 3 — Timeline + captions
@@ -35,9 +35,9 @@ Never batch-tick at the end. Show this state to the user at every gate.
 - [ ] Captions repaired against script -> <output path>
 - [ ] Anti-boring scrub: no 3 s window without a new visual event
 
-## Phase 4 — Render (dbus)
-- [ ] Overlay / end-card / CTA fit checked with `dbus-run-session -- npx remotion still` -> <png paths>
-- [ ] `dbus-run-session -- npx remotion render <CompId> out/<name>.mp4 --overwrite` -> <path>
+## Phase 4 — Render + edit (Concat MCP, headless)
+- [ ] Overlay / end-card / CTA fit checked with `concat preview_frame` -> <png paths>
+- [ ] `node scripts/render-concat.mjs <projectDir> out/<name>.mp4` -> <path>
 
 ## Phase 5 — Master + verify
 - [ ] `scripts/master-final.mjs` -> measured <LUFS> LUFS, TP <dBFS> (accept -14.0 ±0.5, TP <= -1.0)

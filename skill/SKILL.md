@@ -4,8 +4,8 @@ description: >
   Full local pipeline for producing a vertical (9:16) stickman history Short:
   a live TODO.md checklist for every phase, theme-first research (ask the user
   what theme to search, then SEO keywords via Google/YouTube autocomplete, no API
-  key needed), 3-5 title ideas at Gate 1, gflow stills + Remotion render both run
-  headless inside VNC (Xvfb), an anti-boring edit pass, script + VO with local
+  key needed), 3-5 title ideas at Gate 1, gflow stills + Concat MCP render+edit both run
+  headless (Concat draws on llvmpipe, no VNC needed), an anti-boring edit pass, script + VO with local
   TTS, two-pass loudness mastering
   (-14 LUFS), spot-check QC frames, and upload-ready metadata for YouTube
   Shorts and TikTok. Use when the user asks to make, revise, or finish a
@@ -33,9 +33,10 @@ folder, not a re-installation target.
 
 ### Tools that already exist on the OS (verify once, then reuse — never reinstall)
 Run `which <tool>` (and `--version`) at setup, then call each tool DIRECTLY:
-- `remotion` — global CLI at `/usr/bin/remotion` (v4.0.539). Call it as `remotion` DIRECTLY,
-  NEVER `npx remotion`: `npx` re-downloads the package into the workspace's `node_modules`
-  and is both unnecessary (the global copy is already on PATH) and forbidden here.
+- `concat` — the Concat editor CLI at `/usr/local/bin/concat` (v0.2.13). Call it as `concat`
+  DIRECTLY, NEVER `npx concat`: `npx` re-downloads packages into the workspace and is forbidden.
+  It is the RENDER + EDIT engine: `concat --mcp headless` serves the MCP protocol that
+  `scripts/render-concat.mjs` drives. It needs no VNC display (headless draws on llvmpipe).
 - `gflow` — `~/.local/bin/gflow` (0.108.0), headless inside VNC
   (`GFLOW_CLI_HEADLESS=1 DISPLAY=:100`).
 - `ffmpeg` / `ffprobe` — `/usr/bin/ffmpeg`, `/usr/bin/ffprobe`.
@@ -70,7 +71,7 @@ it into the workspace and never fall back to a different generator without appro
 2. `cp <skill>/assets/TODO-template.md <workspace>/<topic>/TODO.md`
 3. `cp <skill>/scripts/*.mjs <skill>/scripts/*.py <workspace>/<topic>/scripts/` — copy the pipeline
    scripts into the project; they are plain Node/Python source files, so copying is enough.
-4. Verify the OS tools: `which remotion gflow ffmpeg ffprobe node python3 Xvfb yt-dlp`; confirm
+4. Verify the OS tools: `which concat gflow ffmpeg ffprobe node python3 Xvfb yt-dlp`; confirm
    Xvfb runs on `:100` (`ps aux | grep Xvfb`) and `DISPLAY=:100` is set.
 5. Only then start Phase 1 (ask the theme). Never `npm install` or `npx` a package in the
    workspace; if a script needs a dependency that is not already on the OS, stop and tell the user.
@@ -139,11 +140,14 @@ DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + co
   producing the remaining stills without per-image approval, applying the same
   A5 QA checklist yourself. Do not batch-approve all 12 at once before the
   third approval.
-- Render engine: Remotion, run with `DISPLAY=:100` (VNC display):
-  `DISPLAY=:100 remotion render <CompId> out/<name>.mp4 --overwrite`
-  (and the same `DISPLAY=:100` prefix for every `remotion still` overlay/thumbnail check).
-  Remotion uses headless Chromium internally; it does NOT need a DBus session. Run it in the
-  background, report the ETA, and confirm success.
+- Render engine: Concat MCP. The pipeline's editor is `scripts/render-concat.mjs`, which
+  reads `src/timeline.json`, builds the Concat project (stills + Ken Burns + kinetic captions
+  + SFX + VO + BGM duck + transitions + rhythm break), and exports the finished edit with
+  `concat --mcp headless`. Run it as:
+  `node scripts/render-concat.mjs <projectDir> out/<name>.mp4`
+  It does NOT need Xvfb or `DISPLAY` (headless draws on llvmpipe). Run it in the background,
+  report the ETA, and confirm success. (The same `render-concat.mjs` replaces every
+  `concat preview_frame` overlay/thumbnail check too — use `preview_frame` for frame checks.)
 - Anti-boring edit (mandatory for every cut — the video must never feel like a slideshow):
   (a) motion on EVERY shot: slow push-in / pull-out / 3-6% pan (Ken Burns) so no frame
       is a frozen still, and no single still may sit static for more than ~2.5 s;
@@ -189,7 +193,7 @@ DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + co
 - Overlay text (red title): include only when it has a clear hook purpose and
   user approval; no arbitrary overlay.
 - Overlay type must never clip: size it from the string length (target usable
-  width ~940 px of 1080) and verify with a `remotion still` at every overlay
+  width ~940 px of 1080) and verify with a `concat preview_frame` at every overlay
   frame before the full render. Same rule for end cards and CTA titles.
 - Hook audio: every short opens with a fresh synthesized "grab" SFX (sub boom +
   low braam + metal ping + eerie tail) and a rising tension swell that lands on
@@ -218,10 +222,10 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 6. Pick the gap window from the timeline, not by guessing seconds: read `src/timeline.json` and pick a range that falls between two segments' `audioFrom`/`audioFrom+audioDur`, because a window that still overlaps a voice segment measures speech, not the bed.
 7. Report the before/after numbers to the user so they can ask for more reduction without another blind pass.
 - Measure the balance on the rendered file, not on the sources: the mix is what the user hears, and per-source RMS does not reveal a bed that overpowers the voice.
-- Write the WAV with Python's `wave` module and probe it before rendering; a hand-assembled RIFF header is rejected by the Remotion bundler with `no 'data' tag found` and the render dies at the first frame.
+- Write the WAV with Python's `wave` module and probe it before rendering; a hand-assembled RIFF header is rejected by the Concat importer with `no 'data' tag found` and the render dies at the first frame.
 
 ## Caption and SFX embedding (mandatory before render)
-- Embed captions via `@remotion/captions` `createTikTokStyleCaptions` inside the composition: merge whisper subwords into whole words, paginate by `combineTokensWithinMilliseconds` (≤900ms), render each page as a Sequence from its startMs to the next page's startMs or the 900ms cap, with gold per-word highlight on the active token and dimmed inactive tokens.
+- Embed captions in the Concat edit via `scripts/render-concat.mjs`: it reads `src/captions/captions_segN.json`, places one title per cue with `title_add`, and gives the keyword word a gold per-word highlight with `title_style_words` (color `#ffd700`, fontScale 1.12, fontWeight 700). Merge whisper subwords into whole words first (see the aligner below); the on-screen text must always equal the script.
 - Every caption must stay on screen ≥1.5s; if a paginated page is shorter, extend to the next page boundary or merge with the following caption.
 - Place the hook SFX (sub-boom + braam + metal ping + riser) at frame 0 and a rising tension swell into the first mid-hook cut (~2–3s).
 - Place whoosh/impact SFX 2–4 frames before every visual cut; place an end-card impact at the end-card start.
@@ -250,19 +254,19 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 - Deliver as `<project>/thumbnails/<topic>_thumbnail.jpg` next to the final MP4.
 - gflow writes thumbnails into `<out>/images/<date>/<uuid>_1.jpg`, not as `thumb_a.jpg`.
 - `gflow image t2i --aspect 9:16` returns 768×1376 (verified, gflow 0.106.0), not
-  1080×1920: upscale to 1080×1920 when finishing the thumbnail, and let the Remotion
-  composition scale stills to frame size (do not assume native 1080×1920 stills). Rename or copy them to `thumb_a/b/c.jpg` before adding text, otherwise the text script has no input file.
-- Writing a WAV by hand (RIFF header assembled from `numpy` byte strings) produces a file the Remotion bundler rejects with `no 'data' tag found` and the render dies at frame 1. Always write audio with Python's `wave` module, and probe the result (`ffprobe -show_entries format=duration`) before rendering.
+  1080×1920: upscale to 1080×1920 when finishing the thumbnail, and let the Concat
+  `frameClip` framing fill scale stills to frame size (do not assume native 1080×1920 stills). Rename or copy them to `thumb_a/b/c.jpg` before adding text, otherwise the text script has no input file.
+- Writing a WAV by hand (RIFF header assembled from `numpy` byte strings) produces a file the Concat importer rejects with `no 'data' tag found` and the render dies at frame 1. Always write audio with Python's `wave` module, and probe the result (`ffprobe -show_entries format=duration`) before rendering.
 
 ## Machine defaults
 - Default VO: Kokoro-82M ONNX (kokoro-v1.0.onnx + voices-v1.0.bin, voice am_michael).
 - Default stills: gflow-cli (`gflow image t2i`, 9:16) via `scripts/generate-stills.mjs`, always `GFLOW_CLI_HEADLESS=1 DISPLAY=:100` (no DBus); 12 stills = 6 segments x 2 scenes.
-- Default render: `DISPLAY=:100 remotion render ...` (never bare, always with VNC display), ~3 min for a 40 s 9:16 project.
+- Default render+edit: `node scripts/render-concat.mjs <projectDir> out/<name>.mp4` (Concat MCP, headless, no VNC), ~1 min for a 40 s 9:16 project.
 - Default BGM: generate a new topic-fit bed (never reuse old). BGM approval gate:
   3 sample beds themed to the story topic/mood must be attached for the user to
   pick; final render only after explicit approval. Full-length version: exact video
   duration, no long outro (≤0.4 s end decay for clean loop).
 - Hook policy: curiosity prompt + fast transitions (<=0.4s), no arbitrary red overlay.
 - Hook SFX: new startle stinger at frame 0 + riser into the first mid-hook cut.
-- Overlay sizing: auto-shrink by string length; check with `remotion still` first.
+- Overlay sizing: auto-shrink by string length; check with `concat preview_frame` first.
 - Editing: prefer Concat MCP transitions/effects library; motion on every shot, a visual event every 1.5-2.5 s, no frozen still >2.5 s, one rhythm break mid-video.
