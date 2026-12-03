@@ -6,13 +6,17 @@ Six phases. Each has what we did, why, and the fixes that cost us time.
 FIRST file in the project folder is `TODO.md` — written before research, script, or
 stills. It is the run's single source of truth for "what is done / what is left".
 
-> SETUP — REUSE THE OS TOOLS, NEVER INSTALL INTO THE WORKSPACE. All tools (concat
-> global at /usr/local/bin/concat v0.2.13, gflow, ffmpeg/ffprobe, node, python3,
-> Xvfb, yt-dlp) already exist on the OS — verify with `which` once during setup,
-> then call each directly. NEVER run `npm install`, `npx <pkg>`, `pip install`, or
-> `apt install` in the workspace. Call Concat as `concat` DIRECTLY, never `npx
-> concat` (`npx` re-downloads it into the project's `node_modules`). If a tool is
-> missing, STOP and tell the user — do not silently install it into the workspace.
+> SETUP — REUSE THE OS TOOLS, NEVER INSTALL INTO THE WORKSPACE. All tools (Concat
+> v0.2.13, gflow, ffmpeg/ffprobe, node, Python, yt-dlp; Xvfb on Linux only) already
+> exist on the OS or were installed once by `install/install.ps1` on Windows — verify
+> ONCE, then call each directly. Linux/bash: `which <tool>`. Windows/PowerShell:
+> `Get-Command <tool> -EA SilentlyContinue` (no `which`, no `&&`, no `VAR=value` prefix,
+> `python` not `python3`; skip Xvfb/`DISPLAY` entirely). Concat on Windows lives at
+> `%LOCALAPPDATA%\Programs\Concat\concat.exe` or `C:\Program Files\Concat\concat.exe`;
+> `render-concat.mjs` resolves both. NEVER run `npm install`, `npx <pkg>`, `pip install`,
+> or `apt install` in the workspace. Call Concat as `concat` DIRECTLY, never `npx concat`
+> (`npx` re-downloads it into the project's `node_modules`). If a tool is missing, STOP
+> and tell the user — do not silently install it into the workspace.
 
 Rules:
 
@@ -26,9 +30,12 @@ Rules:
 - A step with no named artifact is not done — leave it unticked.
 
 Ready-made template (single source of truth, do not fork it):
-```
-cp <skill>/assets/TODO-template.md <project>/TODO.md
-```
+- Linux: `cp <skill>/assets/TODO-template.md <project>/TODO.md`
+- Windows: `Copy-Item '<skill>\assets\TODO-template.md' '<project>\TODO.md'`
+
+Create the project folders with the platform form (`mkdir -p <proj>/{src,...}` on Linux;
+on Windows `New-Item -ItemType Directory -Force -Path` with an explicit array of paths —
+PowerShell does NOT expand `{...}` braces).
 Then fill in the placeholders as you go. Tick with the artifact named, e.g.
 `- [x] Phase 2.5 stills 1-12 -> stills/still_01.jpg ... still_12.jpg (12 files, all >200 KB)`
 or `- [x] Phase 5 master -> out/<name>.mp4 (-14.2 LUFS, TP -1.3 dBFS)`.
@@ -101,14 +108,20 @@ node scripts/keyword_autocomplete.mjs "seed phrase 1" "seed phrase 2" ...
 - Engine: gflow-cli text-to-image. `scripts/generate-stills.mjs` calls
   `gflow image t2i <prompt> --aspect 9:16` with `GFLOW_CLI_OUTPUT_DIR=public/assets`
   and writes a `_DONE` marker per shot id, so re-runs skip finished stills.
-- ALWAYS run it with VNC display — bare `gflow` in proot
-  fails without proper display setup:
+- Linux/proot: ALWAYS run it with VNC display — bare `gflow` in proot fails without proper
+  display setup:
 ```
 cd <projectDir> && GFLOW_CLI_HEADLESS=1 DISPLAY=:100 \
   node scripts/generate-stills.mjs <projectDir> 3
 ```
   (a small `run-still.sh` wrapper holding exactly those two lines is the reliable form;
   log to a file and grep it)
+- Windows: no VNC, no `DISPLAY`, no env prefix; add `%USERPROFILE%\.local\bin` to `$env:Path`
+  if gflow is not on PATH, then (PowerShell):
+```
+cd <projectDir>
+node scripts\generate-stills.mjs <projectDir> 3
+```
 - Prompts live in `stills/prompts.mjs`: anchor style + era + cast + per-shot image
   + tail. One per-segment filter arg (`node scripts/generate-stills.mjs seg3`)
   generates a single segment's two scenes.
@@ -142,9 +155,11 @@ server (`concat --mcp headless`) to build the whole edit from `src/timeline.json
 stills + Ken Burns, kinetic captions, SFX, VO, BGM duck, transitions, rhythm break.
 Transitions/effects come from the Concat MCP library (keep <=0.4s). No VNC display
 needed — Concat headless draws on llvmpipe:
-```
-cd <projectDir> && node scripts/render-concat.mjs . out/video.mp4
-```
+- Linux: `cd <projectDir> && node scripts/render-concat.mjs . out/video.mp4`
+- Windows: `cd <projectDir>` then `node scripts\render-concat.mjs . out\video.mp4`.
+  The script resolves `concat.exe` from `%LOCALAPPDATA%\Programs\Concat\concat.exe` or
+  `C:\Program Files\Concat\concat.exe`; if neither exists, install Concat v0.2.13 once
+  from https://github.com/jub0t/concat/releases — never install it inside the project.
 Run in the background, report the ETA. ~1 min for a 40 s 9:16 project. Confirm
 render success before moving on; if the build fails, it errors in the first minute.
 

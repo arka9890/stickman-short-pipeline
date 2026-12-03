@@ -19,6 +19,8 @@
 //
 // Depends only on the global `concat` CLI and node (no npm install). Uses the MCP
 // protocol directly over stdin/stdout, so nothing is downloaded into the workspace.
+// On Windows the MSI does not put concat.exe on PATH, so resolveConcat() also checks
+// the two standard install locations before failing with an install instruction.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -54,8 +56,31 @@ let seq = 0;
 const pending = new Map();
 let buf = '';
 
+// Concat editor CLI: Linux puts it on PATH; Windows MSI installs it in one of two
+// fixed places and does NOT add it to PATH. Never fall back to a different editor.
+function resolveConcat() {
+  if (process.platform !== 'win32') return 'concat';
+  const candidates = [
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'Concat', 'concat.exe'),
+    path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Concat', 'concat.exe'),
+    path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Concat', 'concat.exe'),
+  ].filter(Boolean);
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (found) return found;
+  if (candidates.some((p) => p.includes('Programs'))) {
+    console.error('FATAL: Concat editor not found. Install Concat v0.2.13 from https://github.com/jub0t/concat/releases (Windows MSI), then re-run. Do not install into the project and do not substitute another editor.');
+    process.exit(2);
+  }
+  return 'concat'; // PATH fallback for portable installs
+}
+
+const concatBin = resolveConcat();
+
 function start() {
-  proc = spawn('concat', ['--mcp', 'headless'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const env = { ...process.env };
+  const sep = process.platform === 'win32' ? ';' : ':';
+  env.CONCAT_MCP_ROOTS = [work, env.CONCAT_MCP_ROOTS].filter(Boolean).join(sep);
+  proc = spawn(concatBin, ['--mcp', 'headless'], { stdio: ['pipe', 'pipe', 'pipe'], cwd: work, env });
   proc.stdout.setEncoding('utf8');
   proc.stderr.on('data', (d) => process.stderr.write('[concat] ' + d));
   proc.stdout.on('data', (chunk) => {

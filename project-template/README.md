@@ -7,6 +7,8 @@ cp -r <repo>/project-template <my-video>
 cd <my-video>
 node scripts/make-timeline.mjs   # builds src/timeline.json
 ```
+Windows: `Copy-Item -Recurse <repo>\project-template <my-video>`, then `cd <my-video>`.
+No Xvfb/DISPLAY on Windows; `render-concat.mjs` locates concat.exe automatically.
 
 The render+edit engine is **Concat MCP**, driven by `scripts/render-concat.mjs`.
 There is no `npm install` and no React/Remotion project — the whole edit is built

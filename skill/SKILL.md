@@ -5,7 +5,8 @@ description: >
   a live TODO.md checklist for every phase, theme-first research (ask the user
   what theme to search, then SEO keywords via Google/YouTube autocomplete, no API
   key needed), 3-5 title ideas at Gate 1, gflow stills + Concat MCP render+edit both run
-  headless (Concat draws on llvmpipe, no VNC needed), an anti-boring edit pass, script + VO with local
+  headless on native Windows (PowerShell) or Linux/proot (Xvfb; Concat needs no VNC), an
+  anti-boring edit pass, script + VO with local
   TTS, two-pass loudness mastering
   (-14 LUFS), spot-check QC frames, and upload-ready metadata for YouTube
   Shorts and TikTok. Use when the user asks to make, revise, or finish a
@@ -25,60 +26,88 @@ commands, pitfalls, and QC checklist before starting a production. Use
 `scripts/keyword_autocomplete.mjs` for the SEO phase.
 
 ## Workspace structure & setup — reuse OS tools, NEVER install into the workspace
-One project folder per video, created under the user's workspace root (e.g. `~/storage/`).
+One project folder per video, created under the user's workspace root (e.g. `~/storage/` on
+Linux, `C:\Users\<you>\storage\` on Windows).
 Create it ONCE during Phase 0 and reuse it for the whole run. Do NOT run any package
 installer (`npm install`, `npx <pkg>`, `pip install`, `apt install`) — every tool this
 pipeline needs already exists on the OS, and the workspace must stay a pure data/asset
 folder, not a re-installation target.
 
-### Tools that already exist on the OS (verify once, then reuse — never reinstall)
-Run `which <tool>` (and `--version`) at setup, then call each tool DIRECTLY:
-- `concat` — the Concat editor CLI at `/usr/local/bin/concat` (v0.2.13). Call it as `concat`
-  DIRECTLY, NEVER `npx concat`: `npx` re-downloads packages into the workspace and is forbidden.
-  It is the RENDER + EDIT engine: `concat --mcp headless` serves the MCP protocol that
-  `scripts/render-concat.mjs` drives. It needs no VNC display (headless draws on llvmpipe).
-- `gflow` — `~/.local/bin/gflow` (0.108.0), headless inside VNC
-  (`GFLOW_CLI_HEADLESS=1 DISPLAY=:100`).
-- `ffmpeg` / `ffprobe` — `/usr/bin/ffmpeg`, `/usr/bin/ffprobe`.
-- `node` / `npm` / `npx` (v20.20.2) — `node` runs the pipeline scripts; `npm`/`npx` are used
-  only to RUN already-installed global CLIs, never to fetch or install packages.
-- `python3` (3.12.x) — runs TTS, BGM, and WAV writers.
-- `Xvfb` at `/usr/bin/Xvfb` — the VNC display server; must be running on `:100`
-  (`DISPLAY=:100` set).
-- `yt-dlp` at `/usr/local/bin/yt-dlp` — research.
-If `which <tool>` fails, STOP and tell the user the tool is missing — never silently install
-it into the workspace and never fall back to a different generator without approval.
+### Two platforms, two command forms — never mix them
+This skill runs on **native Windows (PowerShell)** and on **Linux/proot (bash)**. Pick the
+column for the actual OS. PowerShell 5.1 has no `&&` and no `VAR=value` command prefix;
+bash has no `Get-Command`. Using the wrong form is a failed Phase 0.
 
-### Project layout (create with `mkdir -p`, copy scripts from the skill folder)
+| Purpose | Linux / proot (bash) | Windows (PowerShell) |
+|---|---|---|
+| Verify one tool | `which <tool>` | `Get-Command <tool> -ErrorAction SilentlyContinue` |
+| Verify all tools | `which concat gflow ffmpeg ffprobe node python3 Xvfb yt-dlp` | `$tools='concat','gflow','ffmpeg','ffprobe','node','python','yt-dlp'; foreach($t in $tools){ Get-Command $t -EA SilentlyContinue }` |
+| Create folders | `mkdir -p <ws>/<topic>/{src,src/captions,public/audio,public/assets,stills,scripts,thumbnails,out}` | `$dirs='src','src\captions','public\audio','public\assets','stills','scripts','thumbnails','out'; New-Item -ItemType Directory -Force -Path ($dirs \| ForEach-Object { Join-Path '<ws>\<topic>' $_ })` |
+| Copy files | `cp <skill>/assets/TODO-template.md <ws>/<topic>/TODO.md` | `Copy-Item '<skill>\assets\TODO-template.md' '<ws>\<topic>\TODO.md'` |
+| Copy scripts | `cp <skill>/scripts/*.mjs <skill>/scripts/*.py <ws>/<topic>/scripts/` | `Copy-Item '<skill>\scripts\*.mjs','<skill>\scripts\*.py' '<ws>\<topic>\scripts'` |
+| Env for gflow | `GFLOW_CLI_HEADLESS=1 DISPLAY=:100 gflow ...` | `gflow ...` (plain; no Xvfb, no DISPLAY) |
+| Python | `python3` | `python` |
+
+### Tools that already exist on the OS (verify once, then reuse — never reinstall)
+Verify ONCE (`which <tool> --version` on Linux, `Get-Command <tool> -EA SilentlyContinue`
+on Windows), then call each tool DIRECTLY:
+- `concat` — Concat editor CLI v0.2.13. Linux: `/usr/local/bin/concat`. Windows:
+  `%LOCALAPPDATA%\Programs\Concat\concat.exe` (per-user MSI) or
+  `C:\Program Files\Concat\concat.exe` (system MSI); put it on PATH or call the full path —
+  `render-concat.mjs` resolves both Windows locations automatically. Call it DIRECTLY, NEVER
+  `npx concat`: `npx` re-downloads packages into the workspace and is forbidden. It is the
+  RENDER + EDIT engine: `concat --mcp headless` serves the MCP protocol that
+  `scripts/render-concat.mjs` drives. No VNC is needed on either OS.
+- `gflow` — Linux: `~/.local/bin/gflow` (0.108.0), headless with Xvfb on `:100`
+  (`GFLOW_CLI_HEADLESS=1 DISPLAY=:100`). Windows: `%USERPROFILE%\.local\bin\gflow.exe`
+  (wherever `uv tool install gflow-cli` placed it), called directly — no Xvfb, `DISPLAY`,
+  or DBus setup.
+- `ffmpeg` / `ffprobe` — Linux `/usr/bin/ffmpeg`, `/usr/bin/ffprobe`; Windows: the winget
+  `Gyan.FFmpeg` build, on PATH.
+- `node` / `npm` / `npx` — `node` runs the pipeline scripts. `npm`/`npx` are used only to RUN
+  already-installed global CLIs, never to fetch or install packages into the project.
+- Python — Linux `python3` (3.12.x); Windows `python` (3.12+). Runs TTS, BGM, and WAV writers.
+- `Xvfb` — **Linux/proot ONLY**; must run on `:100` with `DISPLAY=:100`. On Windows there is
+  no X server: skip it entirely, never set `DISPLAY` and never check for Xvfb.
+- `yt-dlp` — research; on PATH on both OSes (Windows: under the Python `Scripts` folder).
+If verification fails, STOP and tell the user which tool is missing — never silently install
+it into the workspace and never fall back to a different generator without approval. The one
+exception is the one-time global setup by `install/install.ps1` on Windows (outside the project).
+
+### Project layout (create once, copy scripts from the repo's `project-template/`)
 ```
 <workspace>/<topic>/
   TODO.md                        # FIRST file, copied from <skill>/assets/TODO-template.md
-  src/FirstPaper.tsx             # per-scene formula composition
-  src/Root.tsx                   # Composition (durationInFrames MUST be an integer)
   src/timeline.json              # built by scripts/make-timeline.mjs
   src/captions/captions_segN.json
   public/audio/vo_segN.wav       # normalized VO per segment
   public/assets/                 # gflow stills land here (GFLOW_CLI_OUTPUT_DIR)
   stills/vo.txt                  # SegN::text script
   stills/prompts.mjs             # anchor + era + cast + per-shot prompts
-  scripts/                       # COPIED from <skill>/scripts — plain source files, not packages
+  scripts/                       # COPIED from <repo>/project-template/scripts — plain source files
   thumbnails/                    # <topic>_thumbnail.jpg
   out/<topic>.mp4                # final deliverable
 ```
 
 ### Setup steps (Phase 0, in order)
-1. `mkdir -p <workspace>/<topic>/{src,src/captions,public/audio,public/assets,stills,scripts,thumbnails,out}`
-2. `cp <skill>/assets/TODO-template.md <workspace>/<topic>/TODO.md`
-3. `cp <skill>/scripts/*.mjs <skill>/scripts/*.py <workspace>/<topic>/scripts/` — copy the pipeline
-   scripts into the project; they are plain Node/Python source files, so copying is enough.
-4. Verify the OS tools: `which concat gflow ffmpeg ffprobe node python3 Xvfb yt-dlp`; confirm
-   Xvfb runs on `:100` (`ps aux | grep Xvfb`) and `DISPLAY=:100` is set.
+1. Create the folder with the platform command from the table above.
+2. Copy `<skill>/assets/TODO-template.md` to `<workspace>/<topic>/TODO.md`.
+3. Copy the pipeline scripts — `<skill>/scripts/*` for research helpers, or the full
+   `<repo>/project-template/scripts/*` (VO, timeline, captions, BGM, render) — they are plain
+   Node/Python source files, so copying is enough.
+4. Verify the OS tools with the platform command above. On Windows do NOT look for Xvfb and
+   do NOT set `DISPLAY`; on Linux confirm Xvfb runs on `:100` (`ps aux | grep Xvfb`) and
+   `DISPLAY=:100` is set.
 5. Only then start Phase 1 (ask the theme). Never `npm install` or `npx` a package in the
    workspace; if a script needs a dependency that is not already on the OS, stop and tell the user.
 
 ## Hard rules
 
 - Hard rule — FOLLOW THE PIPELINE (NO SKIPPING): every run must execute the steps in order (Phase 0 TODO → ask the user's theme → topic research → Gate 1 title ideas (3-5) → Gate 2 still approval → Gate 3 BGM pick → final render approval). Never freelance a substitute, shortcut, or skipped gate — not even "temporarily" (no placeholder BGM, no unapproved stills, no render without user approval). If a step fails or is unavailable, stop and tell the user what is needed; any deviation requires explicit user approval before work continues.
+- Platform commands (mandatory): use the Windows/PowerShell forms from the Setup table when
+  the OS is Windows (`Get-Command`, `New-Item`, `Copy-Item`, `python`, plain `gflow`, no
+  `Xvfb`/`DISPLAY`/`&&`/`VAR=value` prefix); use the bash forms on Linux. Never mix them —
+  a mixed Phase 0 is a failed Phase 0, not a stylistic choice.
 - Phase 0 — TODO LIST (mandatory): the FIRST file created in every project folder is
   `TODO.md`, written before any research, script, or still. It lists every pipeline
   step as an unchecked box, in order. Maintain it live: tick `- [x]` the moment a step
@@ -121,19 +150,24 @@ it into the workspace and never fall back to a different generator without appro
 - Default image style anchor (FROZEN — copy verbatim as `anchor:` in every project's `stills/prompts.mjs`): CHARACTER: simple stickman figures — thin black stick limbs, round head dot. EVERY character has visible hair (short dark curly, era-appropriate; laurel wreath allowed) and a distinct expressive cartoon face (eyebrows + clear mouth shape: smile, worry, surprise, frown — no blank stares). CLOTHING: medium-detail period-appropriate clothing matched to the video's era/topic (e.g. Roman toga/tunic with a few soft draped folds, sandals, cloth belt for Pompeii), clean solid silhouette, no costume changes between shots. STYLE: warm moody candlelight illustration, colorful (not grayscale), chiaroscuro lighting with warm golden oil-lamp/candle glow against dark moody backgrounds, painterly shading, soft shadows. Proportions: stickman (~7 heads tall). Always append the NEGATIVES: no bald characters, no blank expressions, no photorealistic faces, no 3D CGI, no extra limbs, no fused/duplicate heads, no fingers or finger separations, no white gloves/hands (black hands only), no floaty heads, no background gap between head and neckline, no heavy fabric texture, no extra characters.
 HAIR RULE (mandatory): every cast card MUST explicitly describe hairstyle + color (e.g. "short cropped dark hair and trimmed dark beard"). Omit hair only for genuinely bald characters. If a generated still looks bald but the cast card specifies hair, regenerate with an explicit "clearly visible [hairstyle] per cast card, no baldness" reminder. Never accept botak as a default.
 DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + costume/silhouette). Give each character a different hair descriptor (style + color). If roles/costumes are similar, differentiate via helm/crest/cloak color/silhouette; never accept two cast cards whose only difference is pose. Regenerate if gflow collapses distinct characters into identical ones.
-- Stills engine: gflow-cli, ALWAYS inside a dbus session and headless. Every still is
-  generated with gflow-cli text-to-image (`gflow image t2i <prompt> --aspect 9:16`,
-  driven by `scripts/generate-stills.mjs` via `GFLOW_CLI_OUTPUT_DIR`). Canonical
-  invocation (gflow runs headless by default in VNC; no DBus needed — bare `gflow` in proot
-  without VNC fails on `org.freedesktop.DBus.Error` / a11y service activation):
-  ```
-  cd <projectDir> && GFLOW_CLI_HEADLESS=1 node scripts/generate-stills.mjs <projectDir> <still#>
-  ```
-  Prerequisites: Xvfb must be running on `:100` and `DISPLAY=:100` must be set. Never run gflow
-  with `--browser-visibility headed` in proot (X server issues); headless is the proven path.
-  Verify `gflow --version` is on PATH and Xvfb is running on `:100` (`ps aux | grep Xvfb`) before Gate 2;
-  if either is missing, stop and tell the user — never silently fall back to another
-  generator.
+- Stills engine: gflow-cli, headless. Every still is generated with gflow-cli text-to-image
+  (`gflow image t2i <prompt> --aspect 9:16`, driven by `scripts/generate-stills.mjs` via
+  `GFLOW_CLI_OUTPUT_DIR`). Canonical invocation by platform:
+  - Linux/proot (Xvfb on `:100`; no DBus needed — bare `gflow` there fails on
+    `org.freedesktop.DBus.Error` / a11y activation):
+    ```
+    cd <projectDir> && GFLOW_CLI_HEADLESS=1 DISPLAY=:100 node scripts/generate-stills.mjs <projectDir> <still#>
+    ```
+  - Windows (no Xvfb, no `DISPLAY`, no env prefix; PowerShell 5.1 has no `&&`):
+    ```
+    cd <projectDir>
+    node scripts\generate-stills.mjs <projectDir> <still#>
+    ```
+    If `gflow` is not on PATH, add `%USERPROFILE%\.local\bin` to `$env:Path` for the session.
+  Never run gflow with `--browser-visibility headed` in proot (X server issues); headless is
+  the proven path. Verify `gflow --version` before Gate 2, and on Linux also verify Xvfb on
+  `:100` (`ps aux | grep Xvfb`); if missing, stop and tell the user — never silently fall back
+  to another generator.
 - Gate 2 (IMAGES): after generating each still, show it to the user one by one
   with a one-line note of what it should depict; regenerate any the user
   rejects before moving on. After three consecutive approvals, you may continue
@@ -145,7 +179,11 @@ DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + co
   + SFX + VO + BGM duck + transitions + rhythm break), and exports the finished edit with
   `concat --mcp headless`. Run it as:
   `node scripts/render-concat.mjs <projectDir> out/<name>.mp4`
-  It does NOT need Xvfb or `DISPLAY` (headless draws on llvmpipe). Run it in the background,
+  On Windows the script resolves `concat.exe` from `%LOCALAPPDATA%\Programs\Concat\concat.exe`
+  or `C:\Program Files\Concat\concat.exe` automatically; if neither exists, install Concat
+  v0.2.13 once from https://github.com/jub0t/concat/releases (outside the project) — do not
+  install into the workspace and do not substitute another editor.
+  It does NOT need Xvfb or `DISPLAY` on either OS. Run it in the background,
   report the ETA, and confirm success. (The same `render-concat.mjs` replaces every
   `concat preview_frame` overlay/thumbnail check too — use `preview_frame` for frame checks.)
 - Anti-boring edit (mandatory for every cut — the video must never feel like a slideshow):
@@ -244,7 +282,10 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 - Check the contact sheet for off-topic frames too: a still can look fine but depict the wrong moment (e.g. a lab bench instead of the dating instrument) and still pass a pure blank-frame check.
 
 ## Thumbnail (mandatory deliverable alongside the video)
-- Shorts thumbnails are vertical: generate with `GFLOW_CLI_HEADLESS=1 DISPLAY=:100 gflow image t2i "<prompt>" --aspect 9:16` (never 16:9, never bare `gflow` without VNC in proot), and finish at 1080×1920.
+- Shorts thumbnails are vertical: generate with Linux
+  `GFLOW_CLI_HEADLESS=1 DISPLAY=:100 gflow image t2i "<prompt>" --aspect 9:16`, or Windows
+  `gflow image t2i "<prompt>" --aspect 9:16` (plain, no Xvfb/DISPLAY). Never 16:9, never bare
+  `gflow` without VNC in proot; finish at 1080×1920.
 - Produce 3 distinct angle variants (e.g. wide blast, lone witness, graphic top-down), attach all 3, and let the user pick the artwork before adding text.
 - Write the headline with ffmpeg `drawtext` (Arial Black, thick black border, drop shadow) — the image model cannot render clean type. Render 2–3 wording variants on the chosen artwork and let the user pick the wording.
 - Fit the headline to the frame before rendering: measure the real font width (PIL `ImageFont.getbbox`) and shrink the size until the longest line fits inside ~900 px of the 1080 px width, with `scripts/add-thumb-text-fit.mjs`. A fixed font size pushes long words off both sides of the frame.
@@ -260,7 +301,9 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 
 ## Machine defaults
 - Default VO: Kokoro-82M ONNX (kokoro-v1.0.onnx + voices-v1.0.bin, voice am_michael).
-- Default stills: gflow-cli (`gflow image t2i`, 9:16) via `scripts/generate-stills.mjs`, always `GFLOW_CLI_HEADLESS=1 DISPLAY=:100` (no DBus); 12 stills = 6 segments x 2 scenes.
+- Default stills: gflow-cli (`gflow image t2i`, 9:16) via `scripts/generate-stills.mjs`;
+  Linux `GFLOW_CLI_HEADLESS=1 DISPLAY=:100` with Xvfb, Windows plain `gflow` with no env
+  prefix; 12 stills = 6 segments x 2 scenes.
 - Default render+edit: `node scripts/render-concat.mjs <projectDir> out/<name>.mp4` (Concat MCP, headless, no VNC), ~1 min for a 40 s 9:16 project.
 - Default BGM: generate a new topic-fit bed (never reuse old). BGM approval gate:
   3 sample beds themed to the story topic/mood must be attached for the user to

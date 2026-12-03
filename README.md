@@ -46,18 +46,26 @@ The installer checks and installs:
 | whisper.cpp + medium.en model | guaranteed-sync captions | GitHub release |
 | uv (astral) | installs/updates gflow-cli tool | winget (astral-sh.uv) |
 | gflow-cli (>= 0.92) | still image generation (12 stil per video, `gflow image t2i` 9:16) | uv (`uv tool install gflow-cli`) |
-| concat | Concat MCP render+edit engine (headless) | cargo / release binary |
+| concat v0.2.13 | Concat MCP render+edit engine (`concat --mcp headless`) | GitHub release MSI → `%LOCALAPPDATA%\Programs\Concat\concat.exe` or `C:\Program Files\Concat\concat.exe` |
 
-**macOS/Linux:** same components, install with brew/apt instead; the project
-scripts are plain Node/Python and work cross-platform.
+**Windows specifics:** no Xvfb, VNC or `DISPLAY` is needed — gflow runs directly and
+Concat headless draws on llvmpipe. Use `python` (not `python3`) and PowerShell command
+forms (`Get-Command`, `New-Item`, `Copy-Item`) instead of `which`, `mkdir -p` and `cp`;
+`render-concat.mjs` resolves the Windows concat.exe path automatically. The MSI is
+unsigned, so SmartScreen asks *More info › Run anyway* (Smart App Control may refuse it).
+
+**macOS/Linux:** same components, install with brew/apt instead (Concat at
+`/usr/local/bin/concat`; gflow needs Xvfb on `:100` with `GFLOW_CLI_HEADLESS=1 DISPLAY=:100`).
+The project scripts are plain Node/Python and work cross-platform.
 
 ## Per-video workflow
 
-1. `cp -r project-template my-video` (plain files; no npm install)
+1. Copy `project-template` to your video folder — Linux `cp -r project-template my-video`,
+   Windows `Copy-Item -Recurse project-template my-video` (plain files; no npm install).
 2. Follow `skill/SKILL.md` — it is written FOR the agent and has mandatory
    user-approval gates:
 
-- **Gate 1 (IDEA):** idea list must include REAL US-audience research numbers
+- **Gate 1 (TITLE IDEAS):** 3-5 titles must include REAL US-audience research numbers
   (Wikipedia pageviews, `yt-dlp` competitor view counts, autocomplete data)
 - **Gate 2 (IMAGES):** stills approved one-by-one; batch after 3 consecutive OKs
 - **Gate 3 (BGM):** 3 era-themed sample beds attached for user to pick; final
