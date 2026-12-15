@@ -32,7 +32,7 @@ Never batch-tick at the end. Show this state to the user at every gate.
 ## Phase 3 — Timeline + captions
 - [ ] `scripts/make-timeline.mjs` run -> `src/timeline.json` (<=1200 frames @30fps)
 - [ ] Whisper transcription -> `src/captions/captions_seg1..N.json` (<N> files)
-- [ ] Captions repaired against script -> <output path>
+- [ ] Captions repaired against script + TikTok 3-layer style built in render (Playfair italic accent / bold keyword / small continuation, tight offsets .162/.220/.275, no plate/gold) -> <output path>
 - [ ] Anti-boring scrub: no 3 s window without a new visual event
 
 ## Phase 4 — Render + edit (Concat MCP, headless)

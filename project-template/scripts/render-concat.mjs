@@ -7,7 +7,8 @@
 //   (a) Ken Burns push-in / pan on EVERY still        -> setClipKey / keyframe_set
 //   (b) new visual event every 1.5-2.5s                -> punch-in, flash, shake, overlay pop
 //   (c) busy hook zone (0-3s)                          -> flash/impact on first caption, zoom punch
-//   (d) kinetic captions, gold per-word highlight      -> title_add + title_style_words
+//   (d) TikTok 3-layer kinetic captions (no plate/gold) -> title_add layers (Playfair italic
+//        accent + huge bold lowercase keyword + small continuation, tight offsets)
 //   (e) SFX on every cut (whoosh/impact 2-4 frames early) -> audio clips on an SFX lane
 //   (f) one rhythm break mid-video                     -> speed ramp + freeze flash + 1-beat silence
 //   (g) colour/light shift between acts                -> effect layer (film-burn / colour) per act
@@ -207,32 +208,81 @@ async function build(projectPath) {
     await toolText('clip_add', { path: projectPath, mediaId: created.createdId, trackId: voTrack, start: startSec });
   }
 
-  // 8. Captions: kinetic, gold per-word highlight on the last word of each cue.
+  // 8. Captions: TikTok 3-layer kinetic style (see SKILL.md "Caption and SFX embedding").
+  // Per phrase: Playfair italic accent words (before the keyword), one huge extra-bold
+  // lowercase keyword, small regular continuation words (after it) — separate title
+  // layers, no plate, no gold. Curate RED_WORDS per project (anomaly/death/negation/
+  // final-question punch words; at most ~1 phrase per segment turns red). Playfair
+  // Display BoldItalic must be installed at OS level first (Linux: fc-match check;
+  // Windows: per-user Fonts folder) — verify the accent really renders serif in
+  // preview_frame instead of silently falling back to a sans.
+  const RED_WORDS = [];
+  const CAPTION_STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'at', 'were', 'was', 'are', 'is', 'it', 'they', 'them', 'their', 'he', 'she', 'his', 'her', 'who', 'what', 'where', 'when', 'so', 'some', 'into']);
   const captionsDir = path.join(work, 'src', 'captions');
   if (fs.existsSync(captionsDir)) {
-    const cues = [];
+    async function addCaptionLayer(content, start, end, offsetY, style, label) {
+      if (!content || end - start < 0.08) return;
+      const dur = end - start;
+      try {
+        const r = await callTool('title_add', { path: projectPath, above: true, start: +start.toFixed(3), duration: +dur.toFixed(3), offsetY, style: { content, ...style } });
+        const id = JSON.parse(await text(r)).createdId;
+        if (!id) return;
+        const p1 = +Math.min(0.35, 0.12 / dur).toFixed(3), p2 = +Math.min(0.5, 0.24 / dur).toFixed(3);
+        for (const [prop, at, value] of [['scale', 0, 0.9], ['scale', p1, 1.04], ['scale', p2, 1.0], ['opacity', 0, 0.25], ['opacity', p2, 1.0]]) {
+          try { await toolText('keyframe_set', { path: projectPath, clipId: id, property: prop, at, value }); } catch { /* pop is enhancement only */ }
+        }
+      } catch (e) { console.error('caption layer skipped:', label, String(e).slice(0, 160)); }
+    }
+    const cleanWord = (s) => s.toLowerCase().replace(/[^a-z0-9'-]/g, '');
+    function pickKeyword(ph) {
+      let i = ph.findIndex((w) => /\d/.test(w.text)); if (i >= 0) return i;
+      i = ph.findIndex((w) => RED_WORDS.includes(cleanWord(w.text))); if (i >= 0) return i;
+      let best = -1, bestScore = 0;
+      ph.forEach((w, j) => { const c = cleanWord(w.text); if (c.length < 4 || CAPTION_STOP.has(c)) return; const sc = c.length + (/^[A-Z]/.test(w.text) ? 2 : 0); if (sc > bestScore) { bestScore = sc; best = j; } });
+      return best >= 0 ? best : ph.length - 1;
+    }
     for (const seg of timeline.segments) {
       const cf = path.join(captionsDir, `captions_${seg.seg}.json`);
       if (!fs.existsSync(cf)) continue;
       let caps; try { caps = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch { continue; }
+      if (!Array.isArray(caps) || !caps.length) continue;
       const base = (seg.visualFrom ?? 0) / FPS;
+      // Expand cues to timed words (transcribe.mjs groups up to 5 words per cue,
+      // so multi-word cues get their words evenly interpolated across the cue).
+      const words = [];
       for (const c of caps) {
-        const start = base + (c.startMs ?? 0) / 1000;
-        const end = base + (c.endMs ?? (c.startMs + 900)) / 1000;
-        cues.push({ start, end, text: c.text ?? '', words: (c.text ?? '').split(/\s+/).filter(Boolean) });
+        const toks = String(c.text ?? '').split(/\s+/).filter(Boolean);
+        if (!toks.length) continue;
+        const cs = base + (c.startMs ?? 0) / 1000;
+        const ce = base + (c.endMs ?? ((c.startMs ?? 0) + 900)) / 1000;
+        toks.forEach((t, i) => words.push({ text: t, start: cs + (ce - cs) * i / toks.length, end: cs + (ce - cs) * (i + 1) / toks.length }));
       }
-    }
-    for (const cue of cues) {
-      if (!cue.text) continue;
-      const r = await callTool('title_add', { path: projectPath, text: cue.text, start: cue.start, duration: Math.max(0.5, cue.end - cue.start) });
-      const created = JSON.parse(await text(r));
-      const titleId = created.createdId;
-      // (d) gold per-word highlight on the LAST word (the keyword) + scale it.
-      const w = cue.words.length;
-      if (w > 1) {
-        await toolText('title_style_words', { path: projectPath, clipId: titleId, start: w - 1, end: w, patch: { color: '#ffd700', fontScale: 1.12, fontWeight: 700 } });
-      } else {
-        await toolText('title_style_words', { path: projectPath, clipId: titleId, start: 0, end: 1, patch: { color: '#ffd700', fontScale: 1.1, fontWeight: 700 } });
+      // Phrases: split at sentence ends, commas (once >=3 words), pauses >0.35s, max 6 words.
+      const phrases = [];
+      let cur = [];
+      const flush = () => { if (cur.length) { phrases.push(cur); cur = []; } };
+      words.forEach((w, i) => {
+        cur.push(w);
+        const next = words[i + 1];
+        if (/[.?]$/.test(w.text) || (/,$/.test(w.text) && cur.length >= 3) || (next && next.start - w.end > 0.35) || cur.length >= 6) flush();
+      });
+      flush();
+      for (let pi = 0; pi < phrases.length; pi++) {
+        const ph = phrases[pi];
+        const kwIdx = pickKeyword(ph);
+        const lastEnd = ph[ph.length - 1].end;
+        const nextStart = phrases[pi + 1] ? phrases[pi + 1][0].start : lastEnd + 0.35;
+        const end = Math.max(Math.min(nextStart, lastEnd + 0.35), lastEnd + 0.12);
+        const kwText = ph[kwIdx].text;
+        const isRed = RED_WORDS.includes(cleanWord(kwText)) || (pi === phrases.length - 1 && kwIdx === ph.length - 1 && /\?$/.test(kwText));
+        const pre = ph.slice(0, kwIdx).map((w) => w.text).join(' ');
+        const cont = ph.slice(kwIdx + 1).map((w) => w.text).join(' ');
+        await addCaptionLayer(pre, ph[0].start, end, 0.162,
+          { fontFamily: 'Playfair Display', fontSize: 0.036, fontWeight: 700, italic: true, color: '#ffffff', maxWidth: 0.9, align: 'center' }, 'accent');
+        await addCaptionLayer(kwText, ph[kwIdx].start, end, 0.22,
+          { fontSize: 0.074, fontWeight: 900, color: isRed ? '#e62e2e' : '#ffffff', maxWidth: 0.92, align: 'center', lineHeight: 1.05 }, 'keyword');
+        if (cont) await addCaptionLayer(cont, ph[kwIdx + 1].start, end, 0.275,
+          { fontSize: 0.034, fontWeight: 400, color: '#e8e8e8', maxWidth: 0.9, align: 'center' }, 'continuation');
       }
     }
   }

@@ -123,7 +123,7 @@ exception is the one-time global setup by `install/install.ps1` on Windows (outs
 - Hook-first: before writing stills/vo.txt, send the USER 3-5 hook options. Each option pairs an opening hook line and a closing line that calls back to that hook (loop). Wait for approval, then write full script + VO.
 - Hook curiosity rule (mandatory): line 1 must state a concrete, verifiable anomaly and withhold its cause, so the viewer's next thought is one word: "why?". The last line restates that anomaly and never resolves it. Hooks that open with "In <year>, ...", "Did you know", "History is full of", or any general warm-up sentence are rejected before the user sees them — rewrite until line 1 carries the anomaly itself.
 - Script economy: 40 s at Kokoro pacing allows ~72-78 spoken words once LEAD/TAIL and the 2.5 s+ end card are counted. If the synthesized VO measures longer than ~32.5 s total, cut words first; only then raise `--speed` (max 1.12) and re-measure.
-- Editing style baseline (reference: current Salem video): hard cuts between scenes; kinetic TikTok captions with gold per-word highlight; per-scene keyword overlay at the cut; BGM under VO ~-23 LUFS with ducking (0.4 speaking / 0.55 gap); SFX hits on cuts; end card anchored to scene end.
+- Editing style baseline (reference: current Salem video): hard cuts between scenes; 3-layer TikTok-style kinetic captions (Playfair italic accent + huge bold lowercase keyword + small continuation, no plate, tight layer spacing — full recipe in "Caption and SFX embedding" below); per-scene keyword overlay at the cut; BGM under VO ~-23 LUFS with ducking (0.4 speaking / 0.55 gap); SFX hits on cuts; end card anchored to scene end.
 - Length: final timeline MUST be ≤ 40.0 s (≤ 1200 frames at 30 fps), measured
   from the rendered file, not estimated. Build the timeline with the cap
   enforced in `scripts/make-timeline.mjs`; if it overflows, cut script words —
@@ -193,8 +193,9 @@ DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + co
       or overlay pop — never a dead stretch;
   (c) the hook zone (0-3 s) is the busiest edit: 2+ cuts, flash/impact landing on the
       first caption, zoom punch on the anomaly word;
-  (d) kinetic captions with gold per-word highlight; the active word scales 1.0 -> 1.12
-      and a keyword overlay pops at each cut;
+  (d) 3-layer kinetic captions (Playfair italic accent + huge bold lowercase keyword +
+      small continuation, tightly stacked, no plate, no gold); each layer fade+scale-pops
+      in at its own word's timestamp and a keyword overlay pops at each cut;
   (e) an SFX on every cut (whoosh/impact 2-4 frames early) so the ear is never stalled;
   (f) one deliberate rhythm break mid-video (speed ramp, freeze+flash, or a 1-beat
       silence right before the reveal) so the pacing is not a metronome;
@@ -204,7 +205,9 @@ DIVERSITY RULE (mandatory): every cast card must be visually distinct (hair + co
 - Always get explicit user approval before launching a new full render.
 - Never use paid generation APIs unless the user approves; prefer local tools.
 - Deliver measured values (LUFS measured AFTER AAC encode), not intentions.
-- Caption on screen ≥ 1.5s per caption; SFX 2–4 frames before the visual event.
+- Caption phrases follow speech timing (each layer appears at its first word, all layers
+  clear together at phrase end — see Caption section; never pad a phrase to a fixed
+  duration); SFX 2–4 frames before the visual event.
 - Metadata keywords must come from real autocomplete data or say so.
 - Hook retention: VO slot gaps (LEAD/TAIL) must be short — LEAD 0.3–0.4s, TAIL
   0.5–0.7s — so the viewer never stares at a static image during dead air.
@@ -263,8 +266,69 @@ ffmpeg -ss <speech start> -t <dur> -i out/<name>.mp4 -af "astats=metadata=1:rese
 - Write the WAV with Python's `wave` module and probe it before rendering; a hand-assembled RIFF header is rejected by the Concat importer with `no 'data' tag found` and the render dies at the first frame.
 
 ## Caption and SFX embedding (mandatory before render)
-- Embed captions in the Concat edit via `scripts/render-concat.mjs`: it reads `src/captions/captions_segN.json`, places one title per cue with `title_add`, and gives the keyword word a gold per-word highlight with `title_style_words` (color `#ffd700`, fontScale 1.12, fontWeight 700). Merge whisper subwords into whole words first (see the aligner below); the on-screen text must always equal the script.
-- Every caption must stay on screen ≥1.5s; if a paginated page is shorter, extend to the next page boundary or merge with the following caption.
+### Caption style — TikTok 3-layer kinetic (user-approved default since 2026-12-15)
+Provenance: analysed frame-by-frame from TikTok @alhusaynn's Suara Berkelas clip and
+implemented/user-approved on the `sejarah-yang-hilang` project (Revision 3 + 3b). This
+recipe REPLACES the old gold-highlight / black-plate / uppercase caption style everywhere
+— do not reintroduce `#ffd700`, uppercase-by-default, or a background plate for captions,
+keyword overlays, or the end card.
+- Embed captions in the Concat edit via `scripts/render-concat.mjs`, reading the repaired
+  per-word `src/captions/captions_segN.json` (merge whisper subwords first, see the aligner
+  below; on-screen text always equals the script). Build the captions as **separate
+  `title_add` layers per phrase** (`above: true`), NOT one `captions_add` lane restyled with
+  `title_style_words`: per-word patching cannot switch font family, and the serif-italic
+  accent below is the signature of this style.
+- Phrase segmentation (curate per project in the render script, e.g. a `PHRASES` map of
+  `[startWordIdx, keywordWordIdx, endWordIdxExclusive, keywordColor?]` per segment):
+  semantic phrases of 2–6 words split at clause/sentence boundaries and pauses > ~0.35 s,
+  with exactly ONE keyword word per phrase (the anomaly / number / name / punch verb).
+  Never chunk blindly every N words.
+- The three layers of a phrase, all lowercase exactly as spoken (keep `. , ?` punctuation):
+  1. **Accent** — the words BEFORE the keyword: fontFamily `"Playfair Display"`, italic,
+     fontWeight 700, fontSize 0.036 (cap height as a fraction of frame height), color
+     `#ffffff`, maxWidth 0.9, align center. Starts at its first word's timestamp.
+  2. **Keyword** — the one keyword word: Concat default family (Hanken Grotesk),
+     fontWeight 900, fontSize 0.074, color `#ffffff`, maxWidth 0.92, align center,
+     lineHeight 1.05. Starts at the keyword's timestamp. Use red `#e62e2e` ONLY for an
+     anomaly / death / negation / final-question punch word (at most ~1 per segment);
+     every other keyword stays white.
+  3. **Continuation** — the words AFTER the keyword: fontWeight 400, fontSize 0.034,
+     color `#e8e8e8`, maxWidth 0.9, align center. Starts at its first word's timestamp.
+- **Tight stacking (mandatory):** at 1080×1920 the layer `offsetY` values (fraction of
+  frame height from centre) are accent **0.162**, keyword **0.220**, continuation
+  **0.275** — the accent baseline sits just above the keyword top and the continuation top
+  just below the keyword baseline/descenders (centre diffs 0.058 / 0.055). The earlier
+  0.135 / 0.220 / 0.298 spacing was user-rejected as too far apart; do not widen it.
+  Keep the keyword at 0.220 unless the user asks to move the whole block.
+- Animation per layer clip (each in its own try/catch): scale keyframes
+  0.9 at 0 -> 1.04 at ~0.12 s/duration -> 1.0 at ~0.24 s/duration, plus opacity
+  0.25 -> 1.0 over the same window (fade + pop-in over ~0.24 s, ease-out; no bounce,
+  no typewriter, no karaoke highlight). All layers of a phrase end together at
+  min(next phrase start, last word end + 0.35 s), at least last-word-end + 0.12 s.
+- No background plate and NO stroke on caption layers: Concat `strokeWidth` is a
+  frame-height fraction (0.04 produced a giant blob in testing — reverted); the default
+  title drop shadow is the readability aid. If a bright still swallows white text, fix
+  the still's grade/placement in preview, not the caption style.
+- Keyword overlays at cuts and the end card follow the same look: lowercase, white,
+  extra-bold (e.g. `129 men`, `who sailed\nthem there?`), size-checked with `preview_frame`
+  like any overlay (see Overlay rule below).
+- Font prerequisite (one-time OS setup, verify at Phase 0 next to the other tools):
+  `fc-match "Playfair Display:italic:bold"` must resolve to Playfair Display, otherwise
+  STOP and tell the user — never silently ship a sans accent. Install recipe (system
+  fonts dir, never the workspace):
+  ```
+  curl -sL "https://github.com/google/fonts/raw/main/ofl/playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf" -o /tmp/PlayfairDisplay-Italic-var.ttf
+  python3 -m fontTools.varLib.instancer /tmp/PlayfairDisplay-Italic-var.ttf wght=700 -o ~/.local/share/fonts/PlayfairDisplay-BoldItalic.ttf
+  fc-cache -f ~/.local/share/fonts
+  ```
+  On native Windows, install the same Bold Italic face into the per-user Fonts folder
+  (`%LOCALAPPDATA%\Microsoft\Windows\Fonts`) and verify with
+  `Get-Command` equivalent font checks in the Windows app if available; if Playfair is
+  unavailable on Windows, STOP and tell the user rather than shipping a sans accent.
+- QC before full render: `preview_frame` at a settled moment (~0.5 s after a keyword
+  lands, with all three layers present) and confirm the tight stack reads correctly and
+  nothing clips outside the frame; after render, the contact-sheet QC (Still verification
+  below) must show the layered style on sampled frames.
 - Place the hook SFX (sub-boom + braam + metal ping + riser) at frame 0 and a rising tension swell into the first mid-hook cut (~2–3s).
 - Place whoosh/impact SFX 2–4 frames before every visual cut; place an end-card impact at the end-card start.
 - BGM volume duck points must be strictly monotonically increasing frames: keep a gap between each segment's audioEnd+ENT and the next segment's audioStart−ENT so interpolate does not crash on overlapping input ranges.

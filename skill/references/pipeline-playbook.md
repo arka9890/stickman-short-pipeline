@@ -148,6 +148,17 @@ node scripts\generate-stills.mjs <projectDir> 3
 - Captions: transcribe the actual VO with whisper (medium.en, ~1 min/segment
   on 4 CPU threads), `--force` to overwrite. Never hand-write captions; the
   transcription is what guarantees sync.
+- Caption style (mandatory, user-approved 2026-12-15): TikTok 3-layer kinetic —
+  Playfair Display BoldItalic accent words above one huge extra-bold lowercase keyword
+  (white; red `#e62e2e` only for anomaly/death/negation/final-question punches), small
+  regular continuation words below, NO plate, NO gold, NO uppercase chunks. Build it in
+  `render-concat.mjs` as separate `title_add` layers per curated phrase (offsets at
+  1080x1920: accent 0.162 / keyword 0.220 / continuation 0.275 — tight stack, never widen;
+  sizes 0.036 / 0.074 / 0.034 cap-height fractions; fade+scale pop ~0.24 s per layer at its
+  own word timestamp, all layers clear at phrase end). Full recipe, phrase-map format,
+  Playfair font install/verify, and the stroke-blob pitfall are in SKILL.md,
+  "Caption and SFX embedding". Verify with `preview_frame` at a settled 3-layer moment
+  before export.
 
 ## Phase 4 — Render + anti-boring edit (Concat MCP)
 The render+edit engine is `scripts/render-concat.mjs`, which drives the Concat MCP
@@ -171,8 +182,9 @@ The video must stay interesting for the whole runtime, not just the hook:
    overlay pop. If a 3 s window has zero events, add one before shipping.
 3. Hook zone (0-3 s) is the busiest: 2+ cuts, flash/impact landing on the first
    caption, zoom punch on the anomaly word.
-4. Kinetic captions with gold per-word highlight; active word scales 1.0 -> 1.12;
-   a keyword overlay pops at each cut.
+4. TikTok 3-layer kinetic captions (Playfair italic accent + huge bold lowercase
+   keyword + small continuation, tightly stacked, no plate/gold); each layer
+   fade+scale-pops at its own word; a keyword overlay pops at each cut.
 5. SFX on every cut (whoosh/impact 2-4 frames early) so the ear is never stalled.
 6. One deliberate rhythm break mid-video (speed ramp, freeze+flash, or a 1-beat
    silence right before the reveal) so the pacing is not a metronome.
