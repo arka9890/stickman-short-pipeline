@@ -192,6 +192,20 @@ The video must stay interesting for the whole runtime, not just the hook:
 Verify by scrubbing the timeline in 3 s windows (or reading a `fps=2` contact sheet)
 before the full render — fix the flat windows, don't ship them.
 
+### Color grade — teal horror (mandatory, after export, before Phase 5)
+Provenance: "You Can't Leave" trailer analysis (@film_peace_x 7695516602267192589),
+implemented on `sejarah-yang-hilang` Rev. 4. Back up the raw export first
+(`cp out/<name>.mp4 out/<name>_pre-grade.mp4`), then
+`bash scripts/grade-warna-teal.sh out/<name>_pre-grade.mp4 out/<name>.mp4`
+(eq + per-channel curves suppressing red / lifting blue-green in shadows +
+`colorbalance=rs=-0.10:gs=0.04:bs=0.08:rm=-0.02:gm=0.01:bm=0.03:rh=0.05:bh=-0.04`;
+audio stream-copied). Targets: sampled shadow RGB ≈ (1,18,28), B−R +20…+30,
+dark-pixel share +~15 pts vs raw (never the trailer's 75% on illustrated stills),
+warm practicals preserved. Calibrate on a before/after contact sheet first
+(a B−R +46 attempt was rejected as a blue blob); never re-grade a graded file —
+always start from the `_pre-grade` backup. Full recipe in SKILL.md,
+"Color grade — teal horror".
+
 ## Phase 5 — Master + verify (two-pass loudnorm)
 1. `node scripts/master-final.mjs` — pass 1 measures input, final pass applies
    `loudnorm=I=-14:TP=-1.5:LRA=11` + alimiter. TP target -1.5 (not -1.0):

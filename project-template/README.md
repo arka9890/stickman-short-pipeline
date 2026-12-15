@@ -26,6 +26,7 @@ from `src/timeline.json` and exported directly. See `skill/SKILL.md` Phase 4.
 | 6. Still images | per Gate 2, one-by-one approval | `public/assets/` |
 | 7. SFX / BGM | `node scripts\make-sfx.mjs`, `python scripts\bgm_final.py` (3 samples → Gate 3) | `public/audio/` |
 | 8. Render + edit | `node scripts/render-concat.mjs <my-video> my-video.mp4` | video (Concat MCP, headless) |
+| 8.5 Color grade | `cp out\my-video.mp4 out\my-video_pre-grade.mp4` then `bash scripts/grade-warna-teal.sh out/my-video_pre-grade.mp4 out/my-video.mp4` (Windows: same ffmpeg `-vf` chain via PowerShell/Git Bash) | teal-horror grade, shadow B−R +20..+30 |
 | 9. Master + verify | `node scripts\master-final.mjs` then `ffmpeg -i out\my-video.mp4 -af ebur128=peak=true -f null NUL` | −14 LUFS ± 0.5, TP ≤ −1.0 |
 | 10. QC | read still frames (hook, transitions, end card) | attach final |
 

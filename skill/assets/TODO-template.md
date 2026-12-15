@@ -38,6 +38,7 @@ Never batch-tick at the end. Show this state to the user at every gate.
 ## Phase 4 — Render + edit (Concat MCP, headless)
 - [ ] Overlay / end-card / CTA fit checked with `concat preview_frame` -> <png paths>
 - [ ] `node scripts/render-concat.mjs <projectDir> out/<name>.mp4` -> <path>
+- [ ] Color grade teal-horror applied + calibrated (`bash scripts/grade-warna-teal.sh out/<name>_pre-grade.mp4 out/<name>.mp4`, shadow B-R +20..+30 measured) -> <path>
 
 ## Phase 5 — Master + verify
 - [ ] `scripts/master-final.mjs` -> measured <LUFS> LUFS, TP <dBFS> (accept -14.0 ±0.5, TP <= -1.0)

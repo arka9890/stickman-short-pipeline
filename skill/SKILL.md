@@ -123,7 +123,7 @@ exception is the one-time global setup by `install/install.ps1` on Windows (outs
 - Hook-first: before writing stills/vo.txt, send the USER 3-5 hook options. Each option pairs an opening hook line and a closing line that calls back to that hook (loop). Wait for approval, then write full script + VO.
 - Hook curiosity rule (mandatory): line 1 must state a concrete, verifiable anomaly and withhold its cause, so the viewer's next thought is one word: "why?". The last line restates that anomaly and never resolves it. Hooks that open with "In <year>, ...", "Did you know", "History is full of", or any general warm-up sentence are rejected before the user sees them — rewrite until line 1 carries the anomaly itself.
 - Script economy: 40 s at Kokoro pacing allows ~72-78 spoken words once LEAD/TAIL and the 2.5 s+ end card are counted. If the synthesized VO measures longer than ~32.5 s total, cut words first; only then raise `--speed` (max 1.12) and re-measure.
-- Editing style baseline (reference: current Salem video): hard cuts between scenes; 3-layer TikTok-style kinetic captions (Playfair italic accent + huge bold lowercase keyword + small continuation, no plate, tight layer spacing — full recipe in "Caption and SFX embedding" below); per-scene keyword overlay at the cut; BGM under VO ~-23 LUFS with ducking (0.4 speaking / 0.55 gap); SFX hits on cuts; end card anchored to scene end.
+- Editing style baseline (reference: current Salem video): hard cuts between scenes; 3-layer TikTok-style kinetic captions (Playfair italic accent + huge bold lowercase keyword + small continuation, no plate, tight layer spacing — full recipe in "Caption and SFX embedding" below); per-scene keyword overlay at the cut; teal-horror color grade applied after export, before mastering (see "Color grade — teal horror" below); BGM under VO ~-23 LUFS with ducking (0.4 speaking / 0.55 gap); SFX hits on cuts; end card anchored to scene end.
 - Length: final timeline MUST be ≤ 40.0 s (≤ 1200 frames at 30 fps), measured
   from the rendered file, not estimated. Build the timeline with the cap
   enforced in `scripts/make-timeline.mjs`; if it overflows, cut script words —
@@ -337,6 +337,45 @@ keyword overlays, or the end card.
 - The caption aligner uses fuzzy (Levenshtein) Needleman-Wunsch alignment, not exact matching: fast TTS makes whisper mishear whole words ("explained" → "explain", "worked" → "works") and silently drop the last words of a segment ("You decide." vanished on seg6). A script word with no good transcript match keeps its place and gets timestamps interpolated between the nearest matched neighbours, so the on-screen text always equals the script. A strict exact-match aligner leaves the wrong word on screen.
 - Compare British and American spellings when aligning (harbour/harbor), otherwise a correct caption looks broken and gets "repaired" into the wrong word.
 - Re-read the caption JSON after aligning and before rendering; words that render glued together or spelled wrong are not caught by the caption count.
+
+## Color grade — teal horror (mandatory, after export, before mastering)
+Provenance: analysed frame-by-frame from the "You Can't Leave" horror trailer
+(TikTok @film_peace_x 7695516602267192589) and implemented/user-approved on the
+`sejarah-yang-hilang` project (Revision 4, 2026-12-15). The trailer's grade is
+dark teal near-monochrome (shadows hue 190–203°, ~75% of pixels very dark on the
+active picture area) with warm colour only as tiny practical lights (~2% of
+pixels: lamps, wood, skin). Adapt those targets to illustrated stills — do NOT
+copy the trailer's darkness literally.
+- Pipeline position: **after** the Concat export, **before** `master-final.mjs`.
+  First preserve the raw export: `cp out/<name>.mp4 out/<name>_pre-grade.mp4`
+  (PowerShell: `Copy-Item out\<name>.mp4 out\<name>_pre-grade.mp4`).
+  Then grade: `bash scripts/grade-warna-teal.sh out/<name>_pre-grade.mp4 out/<name>.mp4`
+  (the script stream-copies audio untouched, so mastering is unaffected except it
+  still re-measures loudness; it grades via a temp file, so SRC and DST may match).
+  Never grade an already-graded file twice — always re-grade from the `_pre-grade` backup.
+- The approved filter chain (in `scripts/grade-warna-teal.sh`, do not improvise a
+  different grade without preview calibration):
+  `eq=contrast=1.08:brightness=-0.030:saturation=0.78:gamma=0.99`, per-channel curves
+  that suppress red and lift blue/green in the shadows
+  (r `0/0 0.30/0.26 0.55/0.52 0.80/0.79 1/0.98`, g `0/0.008 0.30/0.28 0.55/0.55 0.80/0.80 1/0.99`,
+  b `0/0.018 0.30/0.305 0.55/0.58 0.80/0.82 1/1.0`), then
+  `colorbalance=rs=-0.10:gs=0.04:bs=0.08:rm=-0.02:gm=0.01:bm=0.03:rh=0.05:bh=-0.04`
+  (teal shadows/midtones, a touch of warm retained in the highlights).
+- Calibration targets on sampled frames (hook / mid / reveal / end card): shadow
+  RGB ≈ (1,18,28) i.e. B−R ≈ +20…+30 (trailer ≈ +22; a first attempt at +46 read as a
+  blue blob and was rejected), absolute chroma ≈ 0.15, dark-pixel share up ~15 points
+  vs the raw export (illustrations stay readable — 75% dark is the live-action
+  trailer's number, not ours), sun/lantern highlights stay warm, white/red caption
+  text stays readable on the graded background (the grade applies to the whole
+  frame, captions included).
+- Verify before the full grade render: extract before/after frames at ≥4
+  representative timestamps into one labelled contact sheet and read it; adjust the
+  blue shadow curve / `bs` down if shadows go navy-blob, or saturation up if the
+  stills go muddy. After mastering, the `grid.jpg` QC below must show a cohesive
+  teal grade with warm accents — a frame that lost its subject to darkness fails QC.
+  Record the measured before/after numbers in the project TODO artifact line.
+- On native Windows run the same ffmpeg `-vf` chain from PowerShell (single-quoted
+  filter string) or via Git Bash with the script; never install ffmpeg into the project.
 
 ## Still verification (mandatory before and after render)
 - Before rendering, list every still the timeline references and confirm each file exists on disk with a non-trivial size; a still that was generated but never copied into the public assets folder renders as a missing image.
